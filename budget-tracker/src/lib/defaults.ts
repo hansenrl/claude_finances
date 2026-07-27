@@ -1,4 +1,11 @@
-import type { Category, CategorizationRule, CategoryPattern } from '../types';
+import type { Category, CategorizationRule, Preferences } from '../types';
+
+// Stored-data schema version.
+//   1: transaction dates were Date-shaped, IDs hashed date+amount+description,
+//      exclusions were tracked by a separate signature hash.
+//   2: dates are "YYYY-MM-DD" calendar strings, IDs key on FITID or
+//      tuple+occurrence, exclusions are tracked by transaction ID.
+export const PREFERENCES_VERSION = 2;
 
 export const DEFAULT_CATEGORIES: Category[] = [
   {
@@ -151,18 +158,21 @@ export const DEFAULT_RULES: CategorizationRule[] = [
   { id: 'r13', categoryId: 'entertainment', pattern: '(movie|theater|cinema|concert|ticket)', priority: 10, enabled: true },
 ];
 
-export function getDefaultPreferences() {
+export function getDefaultPreferences(): Preferences {
   return {
-    categories: DEFAULT_CATEGORIES,
-    rules: DEFAULT_RULES,
-    excludedTransactionSignatures: [],
+    // Deep-copied: callers mutate their preferences, and handing out the module
+    // constants would let one session's edits leak into the defaults that a
+    // later "clear all data" restores.
+    categories: structuredClone(DEFAULT_CATEGORIES),
+    rules: structuredClone(DEFAULT_RULES),
+    excludedTransactionIds: [],
     excludedRepeatedExpensePatterns: [],
     timeWindowFilter: {
       enabled: false,
       startDate: null,
       endDate: null
     },
-    version: 1,
-    lastModified: new Date(),
+    version: PREFERENCES_VERSION,
+    lastModified: new Date().toISOString(),
   };
 }

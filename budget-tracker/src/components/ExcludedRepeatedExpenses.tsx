@@ -10,7 +10,14 @@ export function ExcludedRepeatedExpenses() {
 
   const repeatedExpenses = useMemo(() => {
     if (filteredTransactions.length === 0) return [];
-    const calculator = new AnalyticsCalculator(filteredTransactions);
+    // Detection skips excluded transactions, and every transaction in an
+    // excluded group is excluded by definition — so feed the calculator a copy
+    // with the flag cleared, or this list is always empty.
+    const allTransactionsUnexcluded = filteredTransactions.map(t => ({
+      ...t,
+      isExcluded: false
+    }));
+    const calculator = new AnalyticsCalculator(allTransactionsUnexcluded);
     return calculator.detectRepeatedExpenses();
   }, [filteredTransactions]);
 
@@ -63,13 +70,13 @@ export function ExcludedRepeatedExpenses() {
       )}
 
       <div className="space-y-2">
-        {excludedExpenses.map((expense, idx) => (
+        {excludedExpenses.map((expense) => (
           <ExcludedExpenseRow
-            key={idx}
+            key={expense.merchantPattern}
             expense={expense}
             transactions={filteredTransactions}
-            isExpanded={expandedId === `excluded-${idx}`}
-            onToggle={() => setExpandedId(expandedId === `excluded-${idx}` ? null : `excluded-${idx}`)}
+            isExpanded={expandedId === expense.merchantPattern}
+            onToggle={() => setExpandedId(expandedId === expense.merchantPattern ? null : expense.merchantPattern)}
             isSelected={selectedExcluded.has(expense.merchantPattern)}
             onSelectChange={(selected) => {
               const next = new Set(selectedExcluded);

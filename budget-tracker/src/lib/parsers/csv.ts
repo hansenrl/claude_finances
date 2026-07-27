@@ -1,6 +1,13 @@
 import Papa from 'papaparse';
 import type { Transaction, ParseError } from '../../types';
-import { generateTransactionId, truncateFilename } from '../utils';
+import { generateTransactionId, truncateFilename, toCalendarDate } from '../utils';
+
+interface CSVRow {
+  'Trans. Date'?: string;
+  'Description'?: string;
+  'Amount'?: string;
+  'Category'?: string;
+}
 
 export async function parseCSV(content: string, filename?: string): Promise<{
   transactions: Transaction[];
@@ -26,8 +33,13 @@ export async function parseCSV(content: string, filename?: string): Promise<{
           });
         });
 
+        // Counts of identical date/amount/description tuples seen so far. A CSV
+        // has no bank-assigned transaction ID, so this is what keeps two
+        // identical same-day charges from collapsing into one.
+        const occurrences = new Map<string, number>();
+
         // Process each row
-        for (const [index, record] of (data as any[]).entries()) {
+        for (const [index, record] of (data as CSVRow[]).entries()) {
           try {
             // Expected columns: Trans. Date, Post Date, Description, Amount, Category
             const transDate = record['Trans. Date'];
@@ -70,17 +82,29 @@ export async function parseCSV(content: string, filename?: string): Promise<{
             }
 
             // CSV convention: positive = debit, negative = credit
-            // Normalize to: negative = debit, positive = credit
-            const normalizedAmount = -amount;
-            const type: 'DEBIT' | 'CREDIT' = normalizedAmount < 0 ? 'DEBIT' : 'CREDIT';
+            // Normalize to: negative = debit, positive = credit.
+            // `|| 0` collapses -0, which would otherwise be typed as a credit.
+            const normalizedAmount = -amount || 0;
+            // Zero counts as a debit: a $0.00 authorization is a charge, not a refund.
+            const type: 'DEBIT' | 'CREDIT' = normalizedAmount <= 0 ? 'DEBIT' : 'CREDIT';
+
+            const trimmedDescription = description.trim();
+            const tupleKey = `${date}_${normalizedAmount}_${trimmedDescription}`;
+            const occurrence = occurrences.get(tupleKey) ?? 0;
+            occurrences.set(tupleKey, occurrence + 1);
 
             // Generate consistent ID
-            const id = await generateTransactionId(date, normalizedAmount, description);
+            const id = await generateTransactionId({
+              date,
+              amount: normalizedAmount,
+              description: trimmedDescription,
+              occurrence
+            });
 
             transactions.push({
               id,
               date,
-              description: description.trim(),
+              description: trimmedDescription,
               amount: normalizedAmount,
               type,
               isExcluded: false,
@@ -119,26 +143,23 @@ export async function parseCSV(content: string, filename?: string): Promise<{
   });
 }
 
-function parseCSVDate(dateStr: string): Date | null {
+/**
+ * Parse an MM/DD/YYYY statement date into a "YYYY-MM-DD" calendar date.
+ *
+ * Out-of-range values are rejected rather than rolled over, so 13/45/2025 is an
+ * error instead of silently becoming a date in 2026.
+ */
+export function parseCSVDate(dateStr: string): string | null {
   if (!dateStr) return null;
 
-  try {
-    // Expected format: MM/DD/YYYY
-    const parts = dateStr.split('/');
-    if (parts.length !== 3) return null;
+  // Expected format: MM/DD/YYYY
+  const parts = dateStr.trim().split('/');
+  if (parts.length !== 3) return null;
+  if (!parts.every(part => /^\d+$/.test(part))) return null;
 
-    const month = parseInt(parts[0], 10) - 1; // 0-indexed
-    const day = parseInt(parts[1], 10);
-    const year = parseInt(parts[2], 10);
+  const month = parseInt(parts[0], 10);
+  const day = parseInt(parts[1], 10);
+  const year = parseInt(parts[2], 10);
 
-    const date = new Date(year, month, day);
-
-    if (isNaN(date.getTime())) {
-      return null;
-    }
-
-    return date;
-  } catch {
-    return null;
-  }
+  return toCalendarDate(year, month, day);
 }

@@ -1,6 +1,8 @@
 import type { Transaction, Preferences } from '../../types';
 import { format } from 'date-fns';
 import { downloadBlob } from '../utils';
+import { PREFERENCES_VERSION } from '../defaults';
+import { migrateV1ToV2, migratePreferencesV1ToV2 } from './migrations';
 
 const STORAGE_KEYS = {
   TRANSACTIONS: 'budget_tracker_transactions',
@@ -12,15 +14,93 @@ const STORAGE_KEYS = {
   VERSION: 'budget_tracker_version'
 } as const;
 
-const CURRENT_VERSION = 1;
+const CURRENT_VERSION = PREFERENCES_VERSION;
 
 export class StorageManager {
+  /**
+   * Load everything, migrating older stored data first.
+   *
+   * Migration is async because transaction IDs are SHA-256 hashes, and it has
+   * to cover transactions, preferences and manual overrides together: changing
+   * an ID invalidates every reference to it.
+   */
+  async loadAll(): Promise<{
+    transactions: Transaction[];
+    preferences: Preferences | null;
+    manualOverrides: Map<string, string>;
+    descriptionMappings: Map<string, string>;
+  }> {
+    const descriptionMappings = this.loadDescriptionMappings();
+
+    if (this.getSchemaVersion() >= CURRENT_VERSION) {
+      return {
+        transactions: this.loadTransactions(),
+        preferences: this.loadPreferences(),
+        manualOverrides: this.loadManualOverrides(),
+        descriptionMappings
+      };
+    }
+
+    const migrated = await migrateV1ToV2(
+      this.loadTransactions(),
+      this.readRawPreferences(),
+      this.loadManualOverrides()
+    );
+
+    // Persist the migrated shape so this only happens once
+    try {
+      if (migrated.transactions.length > 0) {
+        this.saveTransactions(migrated.transactions);
+      }
+      if (migrated.preferences) {
+        this.savePreferences(migrated.preferences);
+      }
+      this.saveManualOverrides(migrated.manualOverrides);
+      this.setSchemaVersion(CURRENT_VERSION);
+    } catch (error) {
+      // A failed write leaves the old data intact; the migration is pure and
+      // will simply run again on the next load.
+      console.error('Error persisting migrated data:', error);
+    }
+
+    return { ...migrated, descriptionMappings };
+  }
+
+  private getSchemaVersion(): number {
+    const raw = localStorage.getItem(STORAGE_KEYS.VERSION);
+    // No marker means either a fresh install or pre-v2 data. Treat an empty
+    // store as current so a first-time user does not run the migration.
+    if (!raw) {
+      return localStorage.getItem(STORAGE_KEYS.TRANSACTIONS) ||
+        localStorage.getItem(STORAGE_KEYS.PREFERENCES)
+        ? 1
+        : CURRENT_VERSION;
+    }
+    const parsed = parseInt(raw, 10);
+    return isNaN(parsed) ? 1 : parsed;
+  }
+
+  private setSchemaVersion(version: number): void {
+    localStorage.setItem(STORAGE_KEYS.VERSION, String(version));
+  }
+
+  /** Preferences exactly as stored, without normalisation. */
+  private readRawPreferences(): Record<string, unknown> | null {
+    try {
+      const data = localStorage.getItem(STORAGE_KEYS.PREFERENCES);
+      return data ? JSON.parse(data) : null;
+    } catch (error) {
+      console.error('Error reading preferences:', error);
+      return null;
+    }
+  }
+
   /**
    * Save transactions to localStorage
    */
   saveTransactions(transactions: Transaction[]): void {
     try {
-      const serialized = JSON.stringify(transactions, this.dateReplacer);
+      const serialized = JSON.stringify(transactions);
       localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, serialized);
     } catch (e) {
       if (this.isQuotaExceeded(e)) {
@@ -38,8 +118,7 @@ export class StorageManager {
       const data = localStorage.getItem(STORAGE_KEYS.TRANSACTIONS);
       if (!data) return [];
 
-      const parsed = JSON.parse(data, this.dateReviver);
-      return parsed;
+      return JSON.parse(data);
     } catch (error) {
       console.error('Error loading transactions:', error);
       return [];
@@ -51,12 +130,12 @@ export class StorageManager {
    */
   savePreferences(preferences: Preferences): void {
     try {
-      const data = {
+      const data: Preferences = {
         ...preferences,
         version: CURRENT_VERSION,
-        lastModified: new Date()
+        lastModified: new Date().toISOString()
       };
-      localStorage.setItem(STORAGE_KEYS.PREFERENCES, JSON.stringify(data, this.dateReplacer));
+      localStorage.setItem(STORAGE_KEYS.PREFERENCES, JSON.stringify(data));
     } catch (e) {
       if (this.isQuotaExceeded(e)) {
         throw new Error('Storage quota exceeded. Unable to save preferences.');
@@ -74,29 +153,7 @@ export class StorageManager {
       const data = localStorage.getItem(STORAGE_KEYS.PREFERENCES);
       if (!data) return null;
 
-      const parsed = JSON.parse(data, this.dateReviver);
-
-      // Ensure new fields exist with default values (for backwards compatibility)
-      if (!parsed.excludedTransactionSignatures) {
-        parsed.excludedTransactionSignatures = [];
-      }
-      if (!parsed.excludedRepeatedExpensePatterns) {
-        parsed.excludedRepeatedExpensePatterns = [];
-      }
-      if (!parsed.timeWindowFilter) {
-        parsed.timeWindowFilter = {
-          enabled: false,
-          startDate: null,
-          endDate: null
-        };
-      }
-
-      // Handle version migrations
-      if (parsed.version !== CURRENT_VERSION) {
-        return this.migratePreferences(parsed);
-      }
-
-      return parsed;
+      return this.normalizePreferences(JSON.parse(data));
     } catch (error) {
       console.error('Error loading preferences:', error);
       return null;
@@ -233,7 +290,7 @@ export class StorageManager {
    * Export preferences as JSON blob
    */
   exportPreferences(preferences: Preferences): void {
-    const json = JSON.stringify(preferences, this.dateReplacer, 2);
+    const json = JSON.stringify(preferences, null, 2);
     const blob = new Blob([json], { type: 'application/json' });
     const filename = `budget_preferences_${format(new Date(), 'yyyy-MM-dd')}.json`;
     downloadBlob(blob, filename);
@@ -257,11 +314,11 @@ export class StorageManager {
       excludedRepeatedExpenses: Array.from(excludedRepeatedExpenses),
       manualOverrides: Object.fromEntries(manualOverrides),
       descriptionMappings: Object.fromEntries(descriptionMappings),
-      exportedAt: new Date(),
+      exportedAt: new Date().toISOString(),
       version: CURRENT_VERSION
     };
 
-    const json = JSON.stringify(data, this.dateReplacer, 2);
+    const json = JSON.stringify(data, null, 2);
     const blob = new Blob([json], { type: 'application/json' });
     const filename = `budget_tracker_data_${format(new Date(), 'yyyy-MM-dd')}.json`;
     downloadBlob(blob, filename);
@@ -275,7 +332,7 @@ export class StorageManager {
       const reader = new FileReader();
       reader.onload = (e) => {
         try {
-          const data = JSON.parse(e.target?.result as string, this.dateReviver);
+          const data = JSON.parse(e.target?.result as string);
 
           // Validate structure
           if (!this.isValidPreferences(data)) {
@@ -283,22 +340,7 @@ export class StorageManager {
             return;
           }
 
-          // Ensure backward compatibility for new fields
-          if (!data.excludedTransactionSignatures) {
-            data.excludedTransactionSignatures = [];
-          }
-          if (!data.excludedRepeatedExpensePatterns) {
-            data.excludedRepeatedExpensePatterns = [];
-          }
-          if (!data.timeWindowFilter) {
-            data.timeWindowFilter = {
-              enabled: false,
-              startDate: null,
-              endDate: null
-            };
-          }
-
-          resolve(data);
+          resolve(this.normalizePreferences(data));
         } catch (err) {
           reject(new Error(`Error parsing preferences file: ${err}`));
         }
@@ -321,9 +363,9 @@ export class StorageManager {
   }> {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
-      reader.onload = (e) => {
+      reader.onload = async (e) => {
         try {
-          const data = JSON.parse(e.target?.result as string, this.dateReviver);
+          const data = JSON.parse(e.target?.result as string);
 
           // Validate that this is a full data export
           if (!data.transactions || !data.preferences) {
@@ -337,35 +379,40 @@ export class StorageManager {
             return;
           }
 
-          // Ensure backward compatibility for new fields
-          if (!data.preferences.excludedTransactionSignatures) {
-            data.preferences.excludedTransactionSignatures = [];
-          }
-          if (!data.preferences.excludedRepeatedExpensePatterns) {
-            data.preferences.excludedRepeatedExpensePatterns = [];
-          }
-          if (!data.preferences.timeWindowFilter) {
-            data.preferences.timeWindowFilter = {
-              enabled: false,
-              startDate: null,
-              endDate: null
-            };
-          }
-
           // Convert arrays and objects back to Sets and Maps
-          const excludedIds = new Set<string>(data.excludedIds || []);
           const excludedRepeatedExpenses = new Set<string>(data.excludedRepeatedExpenses || []);
-          const manualOverrides = new Map<string, string>(
-            data.manualOverrides ? Object.entries(data.manualOverrides) : []
-          );
           const descriptionMappings = new Map<string, string>(
             data.descriptionMappings ? Object.entries(data.descriptionMappings) : []
           );
+          let manualOverrides = new Map<string, string>(
+            data.manualOverrides ? Object.entries(data.manualOverrides) : []
+          );
+
+          // An export written before v2 carries the old date shape and IDs, so
+          // run it through the same migration as stored data.
+          let transactions: Transaction[] = data.transactions;
+          let preferences: Preferences;
+
+          if (data.version === CURRENT_VERSION) {
+            transactions = data.transactions;
+            preferences = this.normalizePreferences(data.preferences);
+          } else {
+            const migrated = await migrateV1ToV2(
+              data.transactions,
+              data.preferences,
+              manualOverrides
+            );
+            transactions = migrated.transactions;
+            manualOverrides = migrated.manualOverrides;
+            preferences = this.normalizePreferences(
+              migrated.preferences as unknown as Record<string, unknown>
+            );
+          }
 
           resolve({
-            transactions: data.transactions,
-            preferences: data.preferences,
-            excludedIds,
+            transactions,
+            preferences,
+            excludedIds: new Set<string>(preferences.excludedTransactionIds),
             excludedRepeatedExpenses,
             manualOverrides,
             descriptionMappings
@@ -422,29 +469,9 @@ export class StorageManager {
   }
 
   /**
-   * JSON replacer for Date serialization
-   */
-  private dateReplacer(_key: string, value: any): any {
-    if (value instanceof Date) {
-      return { __type: 'Date', value: value.toISOString() };
-    }
-    return value;
-  }
-
-  /**
-   * JSON reviver for Date deserialization
-   */
-  private dateReviver(_key: string, value: any): any {
-    if (value && value.__type === 'Date') {
-      return new Date(value.value);
-    }
-    return value;
-  }
-
-  /**
    * Check if error is quota exceeded
    */
-  private isQuotaExceeded(e: any): boolean {
+  private isQuotaExceeded(e: unknown): boolean {
     return e instanceof DOMException && (
       e.code === 22 ||
       e.code === 1014 ||
@@ -454,24 +481,54 @@ export class StorageManager {
   }
 
   /**
-   * Migrate preferences from old version to current
+   * Fill in fields added after a preferences file was written, and translate
+   * pre-v2 preferences. Without the accompanying transactions there is nothing
+   * to map old exclusion signatures onto, so those are dropped — this path is
+   * only for standalone preference files, which carry no transactions anyway.
    */
-  private migratePreferences(old: any): Preferences {
-    // Future migration logic
-    return old;
+  private normalizePreferences(parsed: Record<string, unknown>): Preferences {
+    const preferences = parsed.version === CURRENT_VERSION
+      ? (parsed as unknown as Preferences)
+      : migratePreferencesV1ToV2(parsed, new Map());
+
+    // Ensure new fields exist with default values (for backwards compatibility)
+    if (!preferences.excludedTransactionIds) {
+      preferences.excludedTransactionIds = [];
+    }
+    // The categorization engine iterates `patterns` unconditionally, so a
+    // category saved before patterns existed would throw on every transaction.
+    preferences.categories = (preferences.categories || []).map(category => ({
+      ...category,
+      patterns: category.patterns || []
+    }));
+    if (!preferences.excludedRepeatedExpensePatterns) {
+      preferences.excludedRepeatedExpensePatterns = [];
+    }
+    if (!preferences.timeWindowFilter) {
+      preferences.timeWindowFilter = {
+        enabled: false,
+        startDate: null,
+        endDate: null
+      };
+    }
+
+    return preferences;
   }
 
   /**
    * Validate preferences structure
    */
-  private isValidPreferences(data: any): boolean {
+  private isValidPreferences(data: unknown): boolean {
+    if (!data || typeof data !== 'object') return false;
+    const { categories, rules } = data as { categories?: unknown; rules?: unknown };
+
     return (
-      data &&
-      Array.isArray(data.categories) &&
-      Array.isArray(data.rules) &&
-      data.categories.every((c: any) => c.id && c.name && c.color) &&
-      data.rules.every((r: any) => r.id && r.categoryId && r.pattern !== undefined)
-      // excludedTransactionSignatures and excludedRepeatedExpensePatterns are optional for backwards compatibility
+      Array.isArray(categories) &&
+      Array.isArray(rules) &&
+      categories.every(c => c && c.id && c.name && c.color) &&
+      rules.every(r => r && r.id && r.categoryId && r.pattern !== undefined)
+      // excludedTransactionIds, excludedRepeatedExpensePatterns and per-category
+      // `patterns` are optional here; normalizePreferences fills them in
     );
   }
 }

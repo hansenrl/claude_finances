@@ -6,7 +6,7 @@ import { parseFiles } from '../lib/parsers';
 import { CategorizationEngine } from '../lib/categorization/engine';
 import { getDefaultPreferences } from '../lib/defaults';
 import { generateSampleData } from '../lib/sampleData';
-import { generateTransactionSignatureSync } from '../lib/utils';
+import { filterByTimeWindow } from '../lib/utils';
 import { extractSettingsFromURL, clearSettingsFromURL, generateShareableURL, type ExportableSettings } from '../lib/urlEncoder';
 
 // Initial state
@@ -63,25 +63,15 @@ type AppAction =
 function appReducer(state: AppState, action: AppAction): AppState {
   switch (action.type) {
     case 'LOAD_DATA': {
-      // Build sets from signature-based exclusions
-      const signatureSet = new Set(action.payload.preferences.excludedTransactionSignatures || []);
+      // Exclusions are tracked by transaction ID, which is stable across
+      // clearing and re-importing the same statements.
+      const excludedIdSet = new Set(action.payload.preferences.excludedTransactionIds || []);
       const patternSet = new Set(action.payload.preferences.excludedRepeatedExpensePatterns || []);
 
-      // Apply exclusions to transactions based on signatures
-      const excludedIdsFromSignatures = new Set<string>();
-      const transactionsWithExclusions = action.payload.transactions.map(t => {
-        const signature = generateTransactionSignatureSync(t.date, t.amount, t.description);
-        const isExcluded = signatureSet.has(signature);
-
-        if (isExcluded) {
-          excludedIdsFromSignatures.add(t.id);
-        }
-
-        return {
-          ...t,
-          isExcluded
-        };
-      });
+      const transactionsWithExclusions = action.payload.transactions.map(t => ({
+        ...t,
+        isExcluded: excludedIdSet.has(t.id)
+      }));
 
       return {
         ...state,
@@ -89,7 +79,9 @@ function appReducer(state: AppState, action: AppAction): AppState {
         preferences: action.payload.preferences,
         categories: action.payload.preferences.categories,
         rules: action.payload.preferences.rules,
-        excludedIds: excludedIdsFromSignatures,
+        excludedIds: new Set(
+          transactionsWithExclusions.filter(t => t.isExcluded).map(t => t.id)
+        ),
         excludedRepeatedExpenses: patternSet,
         manualOverrides: action.payload.manualOverrides,
         descriptionMappings: action.payload.descriptionMappings,
@@ -103,17 +95,22 @@ function appReducer(state: AppState, action: AppAction): AppState {
     }
 
     case 'ADD_TRANSACTIONS': {
-      // Deduplicate transactions by ID
-      const existingIds = new Set(state.transactions.map(t => t.id));
-      const newTransactions = action.payload.transactions.filter(t => !existingIds.has(t.id));
+      // Deduplicate by ID against what is already loaded *and* within this
+      // batch, so the same transaction appearing in two uploaded files at once
+      // is only counted once.
+      const seenIds = new Set(state.transactions.map(t => t.id));
+      const newTransactions = action.payload.transactions.filter(t => {
+        if (seenIds.has(t.id)) return false;
+        seenIds.add(t.id);
+        return true;
+      });
 
-      // Apply exclusions based on signatures
-      const signatureSet = new Set(state.preferences.excludedTransactionSignatures || []);
+      // Re-apply any standing exclusions to the incoming transactions
+      const excludedIdSet = new Set(state.preferences.excludedTransactionIds || []);
       const nextExcludedIds = new Set(state.excludedIds);
 
       const transactionsWithExclusions = newTransactions.map(t => {
-        const signature = generateTransactionSignatureSync(t.date, t.amount, t.description);
-        const isExcluded = signatureSet.has(signature);
+        const isExcluded = excludedIdSet.has(t.id);
 
         if (isExcluded) {
           nextExcludedIds.add(t.id);
@@ -196,42 +193,26 @@ function appReducer(state: AppState, action: AppAction): AppState {
       const transaction = state.transactions.find(t => t.id === action.payload);
       if (!transaction) return state;
 
-      // Generate signature for this transaction
-      const signature = generateTransactionSignatureSync(
-        transaction.date,
-        transaction.amount,
-        transaction.description
-      );
-
-      // Update exclusion signatures in preferences
-      const nextSignatures = [...state.preferences.excludedTransactionSignatures];
-      const signatureIndex = nextSignatures.indexOf(signature);
-
-      if (signatureIndex >= 0) {
-        nextSignatures.splice(signatureIndex, 1);
-      } else {
-        nextSignatures.push(signature);
-      }
-
-      // Update runtime excludedIds set
       const nextExcludedIds = new Set(state.excludedIds);
-      if (nextExcludedIds.has(action.payload)) {
-        nextExcludedIds.delete(action.payload);
-      } else {
+      const isExcluding = !nextExcludedIds.has(action.payload);
+
+      if (isExcluding) {
         nextExcludedIds.add(action.payload);
+      } else {
+        nextExcludedIds.delete(action.payload);
       }
 
       return {
         ...state,
         transactions: state.transactions.map(t =>
           t.id === action.payload
-            ? { ...t, isExcluded: !t.isExcluded }
+            ? { ...t, isExcluded: isExcluding }
             : t
         ),
         excludedIds: nextExcludedIds,
         preferences: {
           ...state.preferences,
-          excludedTransactionSignatures: nextSignatures
+          excludedTransactionIds: Array.from(nextExcludedIds)
         }
       };
     }
@@ -262,39 +243,21 @@ function appReducer(state: AppState, action: AppAction): AppState {
         }
       }
 
-      // Toggle all transactions in this repeated expense group
+      // Toggle every transaction in this repeated expense group
       const nextExcludedIds = new Set(state.excludedIds);
-      const affectedTransactions = state.transactions.filter(t => transactionIds.includes(t.id));
+      const affectedIds = new Set(transactionIds);
 
-      // Update signatures for all affected transactions
-      const nextSignatures = [...state.preferences.excludedTransactionSignatures];
-
-      affectedTransactions.forEach(transaction => {
-        const signature = generateTransactionSignatureSync(
-          transaction.date,
-          transaction.amount,
-          transaction.description
-        );
-        const sigIndex = nextSignatures.indexOf(signature);
-
+      affectedIds.forEach(id => {
         if (isCurrentlyExcluded) {
-          // Remove signature and ID
-          if (sigIndex >= 0) {
-            nextSignatures.splice(sigIndex, 1);
-          }
-          nextExcludedIds.delete(transaction.id);
+          nextExcludedIds.delete(id);
         } else {
-          // Add signature and ID
-          if (sigIndex < 0) {
-            nextSignatures.push(signature);
-          }
-          nextExcludedIds.add(transaction.id);
+          nextExcludedIds.add(id);
         }
       });
 
       // Update all transactions
       const updatedTransactions = state.transactions.map(t =>
-        transactionIds.includes(t.id)
+        affectedIds.has(t.id)
           ? { ...t, isExcluded: !isCurrentlyExcluded }
           : t
       );
@@ -306,7 +269,7 @@ function appReducer(state: AppState, action: AppAction): AppState {
         excludedRepeatedExpenses: nextExcludedRepeated,
         preferences: {
           ...state.preferences,
-          excludedTransactionSignatures: nextSignatures,
+          excludedTransactionIds: Array.from(nextExcludedIds),
           excludedRepeatedExpensePatterns: nextPatterns
         }
       };
@@ -497,17 +460,12 @@ function appReducer(state: AppState, action: AppAction): AppState {
       };
 
     case 'IMPORT_ALL_DATA': {
-      // Apply exclusions to imported transactions based on signatures
-      const signatureSet = new Set(action.payload.preferences.excludedTransactionSignatures || []);
-      const transactionsWithExclusions = action.payload.transactions.map(t => {
-        const signature = generateTransactionSignatureSync(t.date, t.amount, t.description);
-        const isExcluded = signatureSet.has(signature);
-
-        return {
-          ...t,
-          isExcluded
-        };
-      });
+      // Apply exclusions to imported transactions by ID
+      const excludedIdSet = new Set(action.payload.preferences.excludedTransactionIds || []);
+      const transactionsWithExclusions = action.payload.transactions.map(t => ({
+        ...t,
+        isExcluded: excludedIdSet.has(t.id)
+      }));
 
       return {
         ...state,
@@ -545,7 +503,7 @@ function appReducer(state: AppState, action: AppAction): AppState {
         excludedIds: new Set(),
         excludedRepeatedExpenses: new Set(),
         manualOverrides: new Map()
-        // Note: preferences.excludedTransactionSignatures and excludedRepeatedExpensePatterns are preserved
+        // Note: preferences.excludedTransactionIds and excludedRepeatedExpensePatterns are preserved
       };
 
     case 'CLEAR_ALL':
@@ -567,56 +525,73 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // Load data on mount
   useEffect(() => {
-    // First, check if there are settings in the URL
-    const urlSettings = extractSettingsFromURL();
+    let cancelled = false;
 
-    let preferences: Preferences;
-    let descriptionMappings: Map<string, string>;
-    let manualOverrides: Map<string, string>;
+    const load = async () => {
+      // Stored data may predate the current schema; loadAll migrates it first.
+      const stored = await storage.loadAll();
+      if (cancelled) return;
 
-    if (urlSettings) {
-      // Import settings from URL
-      preferences = urlSettings.preferences;
-      descriptionMappings = new Map(Object.entries(urlSettings.descriptionMappings));
-      manualOverrides = urlSettings.manualOverrides
-        ? new Map(Object.entries(urlSettings.manualOverrides))
-        : new Map();
+      // Settings in the URL override the stored preferences
+      const urlSettings = extractSettingsFromURL();
 
-      // Save the imported settings to localStorage
-      storage.savePreferences(preferences);
-      storage.saveDescriptionMappings(descriptionMappings);
-      if (manualOverrides.size > 0) {
-        storage.saveManualOverrides(manualOverrides);
+      let preferences: Preferences;
+      let descriptionMappings: Map<string, string>;
+      let manualOverrides: Map<string, string>;
+
+      if (urlSettings) {
+        // Import settings from URL
+        preferences = urlSettings.preferences;
+        descriptionMappings = new Map(Object.entries(urlSettings.descriptionMappings));
+        manualOverrides = urlSettings.manualOverrides
+          ? new Map(Object.entries(urlSettings.manualOverrides))
+          : new Map();
+
+        // Save the imported settings to localStorage
+        storage.savePreferences(preferences);
+        storage.saveDescriptionMappings(descriptionMappings);
+        if (manualOverrides.size > 0) {
+          storage.saveManualOverrides(manualOverrides);
+        }
+
+        // Clear the URL
+        clearSettingsFromURL();
+      } else {
+        preferences = stored.preferences || getDefaultPreferences();
+        manualOverrides = stored.manualOverrides;
+        descriptionMappings = stored.descriptionMappings;
       }
 
-      // Clear the URL
-      clearSettingsFromURL();
-    } else {
-      // Load from localStorage as usual
-      preferences = storage.loadPreferences() || getDefaultPreferences();
-      manualOverrides = storage.loadManualOverrides();
-      descriptionMappings = storage.loadDescriptionMappings();
-    }
+      // Apply manual overrides to loaded transactions (exclusions are handled by LOAD_DATA by ID)
+      const updatedTransactions = stored.transactions.map(t => ({
+        ...t,
+        categoryId: manualOverrides.get(t.id) || t.categoryId,
+        isManuallyCategorized: manualOverrides.has(t.id)
+      }));
 
-    const transactions = storage.loadTransactions();
+      dispatch({
+        type: 'LOAD_DATA',
+        payload: { transactions: updatedTransactions, preferences, manualOverrides, descriptionMappings }
+      });
 
-    // Apply manual overrides to loaded transactions (exclusions are handled by LOAD_DATA based on signatures)
-    const updatedTransactions = transactions.map(t => ({
-      ...t,
-      categoryId: manualOverrides.get(t.id) || t.categoryId,
-      isManuallyCategorized: manualOverrides.has(t.id)
-    }));
+      // Mark initial load as complete after state update
+      // Use setTimeout to ensure this runs after all save effects have checked the ref
+      setTimeout(() => {
+        isInitialLoadRef.current = false;
+      }, 0);
+    };
 
-    dispatch({
-      type: 'LOAD_DATA',
-      payload: { transactions: updatedTransactions, preferences, manualOverrides, descriptionMappings }
+    load().catch(error => {
+      dispatch({
+        type: 'ADD_ERROR',
+        payload: error instanceof Error ? error.message : 'Failed to load saved data'
+      });
+      isInitialLoadRef.current = false;
     });
 
-    // Mark initial load as complete after state update
-    // Use setTimeout to ensure this runs after all save effects have checked the ref
-    setTimeout(() => {
-      isInitialLoadRef.current = false;
-    }, 0);
+    return () => {
+      cancelled = true;
+    };
   }, [storage]);
 
   // Save transactions when they change
@@ -909,25 +884,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // Compute filtered transactions based on time window filter and category filter
   const filteredTransactions = useMemo(() => {
-    let filtered = state.transactions;
-
     // Apply time window filter
-    if (state.timeWindowFilter.enabled && state.timeWindowFilter.startDate && state.timeWindowFilter.endDate) {
-      // Parse dates as local dates (not UTC) by extracting year, month, day
-      const parseLocalDate = (dateStr: string): Date => {
-        const [year, month, day] = dateStr.split('-').map(Number);
-        return new Date(year, month - 1, day); // month is 0-indexed
-      };
-
-      const startDate = parseLocalDate(state.timeWindowFilter.startDate);
-      const endDate = parseLocalDate(state.timeWindowFilter.endDate);
-
-      filtered = filtered.filter(t => {
-        const txDate = t.date instanceof Date ? t.date : new Date(t.date);
-        // Start date is included, end date is excluded
-        return txDate >= startDate && txDate < endDate;
-      });
-    }
+    let filtered = filterByTimeWindow(state.transactions, state.timeWindowFilter);
 
     // Apply category filter
     if (state.selectedCategories.size > 0) {

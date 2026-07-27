@@ -1,7 +1,10 @@
 // Core Transaction Model
 export interface Transaction {
-  id: string; // SHA-256 hash of key fields
-  date: Date;
+  id: string; // SHA-256 hash of the fields that identify the transaction
+  // Calendar date as "YYYY-MM-DD". A statement date is a calendar day, not an
+  // instant, so it is stored without a time or timezone: QFX and CSV imports of
+  // the same transaction agree, and the value never shifts with the local clock.
+  date: string;
   description: string;
   amount: number; // Negative = debit, positive = credit
   type: 'DEBIT' | 'CREDIT';
@@ -45,7 +48,7 @@ export interface CategorizationRule {
 export interface Preferences {
   categories: Category[];
   rules: CategorizationRule[];
-  excludedTransactionSignatures: string[]; // Signatures of excluded transactions (persist across data clearing)
+  excludedTransactionIds: string[]; // IDs of excluded transactions (persist across data clearing)
   excludedRepeatedExpensePatterns: string[]; // Merchant patterns of excluded repeated expenses
   timeWindowFilter?: { // Optional for backward compatibility
     enabled: boolean;
@@ -53,7 +56,7 @@ export interface Preferences {
     endDate: string | null; // ISO date string (YYYY-MM-DD), excluded from range
   };
   version: number; // Schema version
-  lastModified: Date;
+  lastModified: string; // ISO timestamp
 }
 
 // Monthly Summary
@@ -87,7 +90,7 @@ export interface DerivedAnalytics {
     totalCredits: number;
     net: number;
     transactionCount: number;
-    dateRange: { start: Date; end: Date } | null;
+    dateRange: { start: string; end: string } | null; // "YYYY-MM-DD"
     monthCount: number;
     averageMonthlyExpenses: number;
   };

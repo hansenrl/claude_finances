@@ -70,9 +70,8 @@ export function TransactionList() {
 
       switch (sortField) {
         case 'date':
-          const dateA = a.date instanceof Date ? a.date : new Date(a.date);
-          const dateB = b.date instanceof Date ? b.date : new Date(b.date);
-          comparison = dateA.getTime() - dateB.getTime();
+          // "YYYY-MM-DD" sorts correctly as a string
+          comparison = a.date.localeCompare(b.date);
           break;
         case 'description':
           comparison = a.description.localeCompare(b.description);
