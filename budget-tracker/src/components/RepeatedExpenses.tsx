@@ -6,10 +6,9 @@ import { formatCurrency, formatDate } from '../lib/utils';
 export function RepeatedExpenses() {
   const { state, filteredTransactions } = useApp();
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [excludedExpanded, setExcludedExpanded] = useState(true);
 
-  // Detect repeated expenses from ALL transactions (including excluded ones)
-  // so we can show excluded repeated expenses in their own section
+  // Detect repeated expenses from ALL transactions (including excluded ones).
+  // Excluded groups are listed separately by <ExcludedRepeatedExpenses />.
   const repeatedExpenses = useMemo(() => {
     if (filteredTransactions.length === 0) return [];
     // Create a version of transactions with all items marked as not excluded
@@ -31,9 +30,8 @@ export function RepeatedExpenses() {
     );
   }
 
-  // Separate into active and excluded expenses
+  // Excluded groups are rendered by <ExcludedRepeatedExpenses />
   const activeExpenses = repeatedExpenses.filter(e => !state.excludedRepeatedExpenses.has(e.merchantPattern));
-  const excludedExpenses = repeatedExpenses.filter(e => state.excludedRepeatedExpenses.has(e.merchantPattern));
 
   const subscriptions = activeExpenses.filter(e => e.isLikelySubscription);
   const otherRepeated = activeExpenses.filter(e => !e.isLikelySubscription);
@@ -50,13 +48,13 @@ export function RepeatedExpenses() {
             Likely Subscriptions ({subscriptions.length})
           </h3>
           <div className="space-y-2">
-            {subscriptions.map((expense, idx) => (
+            {subscriptions.map((expense) => (
               <ExpenseRow
-                key={idx}
+                key={expense.merchantPattern}
                 expense={expense}
                 transactions={filteredTransactions}
-                isExpanded={expandedId === `sub-${idx}`}
-                onToggle={() => setExpandedId(expandedId === `sub-${idx}` ? null : `sub-${idx}`)}
+                isExpanded={expandedId === expense.merchantPattern}
+                onToggle={() => setExpandedId(expandedId === expense.merchantPattern ? null : expense.merchantPattern)}
               />
             ))}
           </div>
@@ -71,48 +69,16 @@ export function RepeatedExpenses() {
             Other Repeated Charges ({otherRepeated.length})
           </h3>
           <div className="space-y-2">
-            {otherRepeated.map((expense, idx) => (
+            {otherRepeated.map((expense) => (
               <ExpenseRow
-                key={idx}
+                key={expense.merchantPattern}
                 expense={expense}
                 transactions={filteredTransactions}
-                isExpanded={expandedId === `other-${idx}`}
-                onToggle={() => setExpandedId(expandedId === `other-${idx}` ? null : `other-${idx}`)}
+                isExpanded={expandedId === expense.merchantPattern}
+                onToggle={() => setExpandedId(expandedId === expense.merchantPattern ? null : expense.merchantPattern)}
               />
             ))}
           </div>
-        </div>
-      )}
-
-      {/* Excluded Expenses Section */}
-      {excludedExpenses.length > 0 && (
-        <div className="mb-6">
-          <div
-            className="flex items-center justify-between cursor-pointer p-3 bg-gray-100 rounded hover:bg-gray-200"
-            onClick={() => setExcludedExpanded(!excludedExpanded)}
-          >
-            <h3 className="text-lg font-semibold flex items-center">
-              <span className="mr-2">🚫</span>
-              Excluded from Analytics ({excludedExpenses.length})
-            </h3>
-            <span className="text-gray-400">
-              {excludedExpanded ? '▼' : '▶'}
-            </span>
-          </div>
-
-          {excludedExpanded && (
-            <div className="mt-2 space-y-2">
-              {excludedExpenses.map((expense, idx) => (
-                <ExcludedExpenseRow
-                  key={idx}
-                  expense={expense}
-                  transactions={filteredTransactions}
-                  isExpanded={expandedId === `excluded-${idx}`}
-                  onToggle={() => setExpandedId(expandedId === `excluded-${idx}` ? null : `excluded-${idx}`)}
-                />
-              ))}
-            </div>
-          )}
         </div>
       )}
 
@@ -246,73 +212,3 @@ function ExpenseRow({
   );
 }
 
-function ExcludedExpenseRow({
-  expense,
-  transactions,
-  isExpanded,
-  onToggle
-}: {
-  expense: any;
-  transactions: any[];
-  isExpanded: boolean;
-  onToggle: () => void;
-}) {
-  const { actions } = useApp();
-  const expenseTransactions = transactions.filter(t =>
-    expense.transactionIds.includes(t.id)
-  );
-
-  const handleUnexclude = () => {
-    actions.toggleRepeatedExpenseExclusion(expense.merchantPattern, expense.transactionIds);
-  };
-
-  return (
-    <div className="border rounded bg-gray-50">
-      <div className="p-3 flex items-center justify-between">
-        <div
-          className="flex-1 cursor-pointer"
-          onClick={onToggle}
-        >
-          <div className="font-semibold text-gray-700">{expense.merchantPattern}</div>
-          <div className="text-sm text-gray-600">
-            {expense.occurrences} occurrences • Avg: {formatCurrency(expense.averageAmount)}
-            {expense.estimatedMonthly && (
-              <span className="ml-2">
-                ~{formatCurrency(expense.estimatedMonthly)}/month
-              </span>
-            )}
-          </div>
-        </div>
-        <div className="flex items-center gap-3">
-          <button
-            onClick={handleUnexclude}
-            className="px-3 py-1 text-sm bg-blue-600 text-white rounded hover:bg-blue-700"
-          >
-            Unexclude
-          </button>
-          <div className="text-right cursor-pointer" onClick={onToggle}>
-            <div className="font-semibold">{formatCurrency(expense.totalAmount)}</div>
-            <div className="text-sm text-gray-500">
-              {isExpanded ? '▼' : '▶'}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {isExpanded && (
-        <div className="border-t p-3 bg-white">
-          <div className="text-sm font-semibold mb-2">Transactions:</div>
-          <div className="space-y-1">
-            {expenseTransactions.map(txn => (
-              <div key={txn.id} className="flex justify-between text-sm">
-                <span>{formatDate(txn.date)}</span>
-                <span>{txn.description.substring(0, 40)}...</span>
-                <span className="font-semibold">{formatCurrency(Math.abs(txn.amount))}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}

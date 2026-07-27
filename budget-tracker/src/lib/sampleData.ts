@@ -1,11 +1,19 @@
 import type { Transaction } from '../types';
 import { generateTransactionId } from './utils';
 
-// Helper to add days to a date
-function addDays(date: Date, days: number): Date {
-  const result = new Date(date);
-  result.setDate(result.getDate() + days);
-  return result;
+const DAY_MS = 1000 * 60 * 60 * 24;
+
+// Calendar date ("YYYY-MM-DD") for a year/month/day, computed in UTC so the
+// generated data does not shift with the local timezone.
+function calendarDate(year: number, month: number, day: number): string {
+  return new Date(Date.UTC(year, month, day)).toISOString().slice(0, 10);
+}
+
+// Calendar date `days` after a "YYYY-MM-DD" date
+function addDays(date: string, days: number): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS)
+    .toISOString()
+    .slice(0, 10);
 }
 
 // Recurring subscriptions that appear monthly
@@ -97,16 +105,20 @@ function randomPick<T>(array: T[]): T {
 
 export async function generateSampleData(): Promise<Transaction[]> {
   const transactions: Transaction[] = [];
-  const startDate = new Date(2025, 0, 1); // January 1, 2025 at local midnight
-  const endDate = new Date(2025, 11, 31); // December 31, 2025 at local midnight
+  const startDate = calendarDate(2025, 0, 1); // January 1, 2025
+  const endDate = calendarDate(2025, 11, 31); // December 31, 2025
 
   // Generate monthly subscriptions for all 12 months
   for (let month = 0; month < 12; month++) {
     for (const sub of subscriptions) {
-      const date = new Date(2025, month, sub.dayOfMonth);
+      const date = calendarDate(2025, month, sub.dayOfMonth);
       if (date >= startDate && date <= endDate) {
         const transaction: Transaction = {
-          id: await generateTransactionId(date, sub.amount, sub.description),
+          id: await generateTransactionId({
+            date,
+            amount: sub.amount,
+            description: sub.description
+          }),
           date,
           description: sub.description,
           amount: sub.amount,
@@ -125,7 +137,12 @@ export async function generateSampleData(): Promise<Transaction[]> {
   // Target ~200 transactions total, we have 84 subscription transactions (7 * 12)
   // So we need ~116 more random transactions
   const randomTransactionsCount = 116;
-  const daysBetween = Math.floor((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24));
+  const daysBetween =
+    Math.round((Date.parse(endDate) - Date.parse(startDate)) / DAY_MS) + 1;
+
+  // Counts of identical date/amount/description tuples, so two randomly
+  // generated same-day charges at the same merchant stay distinct.
+  const occurrences = new Map<string, number>();
 
   for (let i = 0; i < randomTransactionsCount; i++) {
     const randomDay = Math.floor(Math.random() * daysBetween);
@@ -168,8 +185,17 @@ export async function generateSampleData(): Promise<Transaction[]> {
         amount = randomAmount(10, 100);
     }
 
+    const tupleKey = `${date}_${amount}_${merchant}`;
+    const occurrence = occurrences.get(tupleKey) ?? 0;
+    occurrences.set(tupleKey, occurrence + 1);
+
     const transaction: Transaction = {
-      id: await generateTransactionId(date, amount, merchant),
+      id: await generateTransactionId({
+        date,
+        amount,
+        description: merchant,
+        occurrence
+      }),
       date,
       description: merchant,
       amount,
@@ -185,9 +211,13 @@ export async function generateSampleData(): Promise<Transaction[]> {
   // Add some income/payment transactions (credits)
   for (let month = 0; month < 12; month++) {
     // Monthly salary
-    const salaryDate = new Date(2025, month, 1);
+    const salaryDate = calendarDate(2025, month, 1);
     transactions.push({
-      id: await generateTransactionId(salaryDate, -3500, 'Employer Direct Deposit'),
+      id: await generateTransactionId({
+        date: salaryDate,
+        amount: -3500,
+        description: 'Employer Direct Deposit - Salary'
+      }),
       date: salaryDate,
       description: 'Employer Direct Deposit - Salary',
       amount: -3500,
@@ -200,10 +230,14 @@ export async function generateSampleData(): Promise<Transaction[]> {
 
     // Occasional credit card payment
     if (month % 2 === 0) {
-      const paymentDate = new Date(2025, month, 28);
+      const paymentDate = calendarDate(2025, month, 28);
       const paymentAmount = -randomAmount(500, 1500);
       transactions.push({
-        id: await generateTransactionId(paymentDate, paymentAmount, 'Credit Card Payment'),
+        id: await generateTransactionId({
+          date: paymentDate,
+          amount: paymentAmount,
+          description: 'DIRECTPAY FULL BALANCE - Payment'
+        }),
         date: paymentDate,
         description: 'DIRECTPAY FULL BALANCE - Payment',
         amount: paymentAmount,
@@ -217,7 +251,7 @@ export async function generateSampleData(): Promise<Transaction[]> {
   }
 
   // Sort transactions by date
-  transactions.sort((a, b) => a.date.getTime() - b.date.getTime());
+  transactions.sort((a, b) => a.date.localeCompare(b.date));
 
   return transactions;
 }

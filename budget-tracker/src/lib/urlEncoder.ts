@@ -17,7 +17,7 @@ export interface ExportableSettings {
 export function encodeSettingsToURL(settings: ExportableSettings): string {
   try {
     // Convert to JSON
-    const json = JSON.stringify(settings, dateReplacer);
+    const json = JSON.stringify(settings);
 
     // Compress and encode for URL
     const compressed = compressToEncodedURIComponent(json);
@@ -41,8 +41,7 @@ export function decodeSettingsFromURL(encoded: string): ExportableSettings {
       throw new Error('Failed to decompress settings');
     }
 
-    // Parse JSON with date revival
-    const settings = JSON.parse(json, dateReviver);
+    const settings = JSON.parse(json);
 
     // Validate structure
     if (!isValidExportableSettings(settings)) {
@@ -102,37 +101,21 @@ export function clearSettingsFromURL(): void {
 }
 
 /**
- * JSON replacer for Date serialization
- */
-function dateReplacer(_key: string, value: any): any {
-  if (value instanceof Date) {
-    return { __type: 'Date', value: value.toISOString() };
-  }
-  return value;
-}
-
-/**
- * JSON reviver for Date deserialization
- */
-function dateReviver(_key: string, value: any): any {
-  if (value && value.__type === 'Date') {
-    return new Date(value.value);
-  }
-  return value;
-}
-
-/**
  * Validate exportable settings structure
  */
-function isValidExportableSettings(data: any): data is ExportableSettings {
-  return (
-    data &&
-    typeof data === 'object' &&
-    data.preferences &&
-    typeof data.preferences === 'object' &&
-    Array.isArray(data.preferences.categories) &&
-    Array.isArray(data.preferences.rules) &&
-    data.descriptionMappings &&
-    typeof data.descriptionMappings === 'object'
+function isValidExportableSettings(data: unknown): data is ExportableSettings {
+  if (!data || typeof data !== 'object') return false;
+  const { preferences, descriptionMappings } = data as {
+    preferences?: { categories?: unknown; rules?: unknown };
+    descriptionMappings?: unknown;
+  };
+
+  return Boolean(
+    preferences &&
+    typeof preferences === 'object' &&
+    Array.isArray(preferences.categories) &&
+    Array.isArray(preferences.rules) &&
+    descriptionMappings &&
+    typeof descriptionMappings === 'object'
   );
 }

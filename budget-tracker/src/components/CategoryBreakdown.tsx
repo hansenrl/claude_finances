@@ -3,7 +3,7 @@ import { Chart as ChartJS, ArcElement, CategoryScale, LinearScale, BarElement, T
 import { Pie, Bar } from 'react-chartjs-2';
 import { useApp } from '../context/AppContext';
 import { AnalyticsCalculator } from '../lib/analytics/calculator';
-import { formatCurrency } from '../lib/utils';
+import { formatCurrency, filterByTimeWindow } from '../lib/utils';
 
 ChartJS.register(ArcElement, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
 
@@ -11,27 +11,10 @@ export function CategoryBreakdown() {
   const { state, filteredTransactions, actions } = useApp();
 
   // Compute time-window-only filtered transactions (no category filter) for the table
-  const timeFilteredTransactions = useMemo(() => {
-    let filtered = state.transactions;
-
-    // Apply time window filter only
-    if (state.timeWindowFilter.enabled && state.timeWindowFilter.startDate && state.timeWindowFilter.endDate) {
-      const parseLocalDate = (dateStr: string): Date => {
-        const [year, month, day] = dateStr.split('-').map(Number);
-        return new Date(year, month - 1, day);
-      };
-
-      const startDate = parseLocalDate(state.timeWindowFilter.startDate);
-      const endDate = parseLocalDate(state.timeWindowFilter.endDate);
-
-      filtered = filtered.filter(t => {
-        const txDate = t.date instanceof Date ? t.date : new Date(t.date);
-        return txDate >= startDate && txDate < endDate;
-      });
-    }
-
-    return filtered;
-  }, [state.transactions, state.timeWindowFilter]);
+  const timeFilteredTransactions = useMemo(
+    () => filterByTimeWindow(state.transactions, state.timeWindowFilter),
+    [state.transactions, state.timeWindowFilter]
+  );
 
   // Analytics for the table (based on time-filtered only)
   const tableAnalytics = useMemo(() => {

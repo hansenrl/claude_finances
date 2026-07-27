@@ -122,6 +122,17 @@ npm run preview
 
 Test the production build locally before deployment.
 
+### Tests
+
+```bash
+cd budget-tracker
+npm test          # run once
+npm run test:watch
+```
+
+Vitest covers the QFX/CSV parsers, calendar-date handling across timezones,
+transaction identity, and the stored-data migration.
+
 ### Type Checking
 
 ```bash

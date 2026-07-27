@@ -1,5 +1,22 @@
 import type { Transaction, ParseError } from '../../types';
-import { generateTransactionId, truncateFilename } from '../utils';
+import { generateTransactionId, truncateFilename, toCalendarDate } from '../utils';
+
+/**
+ * A node in a parsed OFX document.
+ *
+ * OFX is SGML, not XML: leaf elements usually omit their closing tag, but some
+ * institutions emit them. Rather than rewriting the document into XML and
+ * handing it to DOMParser — which forces us to escape text we do not control,
+ * and to guess up front which tags are containers — we read the tag stream
+ * directly. Text is never re-serialized, so `&`, `<` and quotes inside merchant
+ * names are inert, and a node is a container purely by virtue of having
+ * children.
+ */
+interface OfxNode {
+  tag: string;
+  text: string;
+  children: OfxNode[];
+}
 
 export async function parseQFX(content: string, filename?: string): Promise<{
   transactions: Transaction[];
@@ -9,29 +26,16 @@ export async function parseQFX(content: string, filename?: string): Promise<{
   const transactions: Transaction[] = [];
 
   try {
-    // Remove OFX header and get XML content
-    const xmlContent = extractXMLFromOFX(content);
+    const root = parseOFX(content);
 
-    // Parse XML using DOMParser
-    const parser = new DOMParser();
-    const xmlDoc = parser.parseFromString(xmlContent, 'text/xml');
-
-    // Check for parsing errors
-    const parserError = xmlDoc.querySelector('parsererror');
-    if (parserError) {
-      throw new Error('Failed to parse OFX XML: ' + parserError.textContent);
-    }
-
-    // Extract account ID
-    let accountId: string | undefined;
-    const bankAcctId = xmlDoc.querySelector('BANKACCTFROM ACCTID');
-    const ccAcctId = xmlDoc.querySelector('CCACCTFROM ACCTID');
-    accountId = bankAcctId?.textContent || ccAcctId?.textContent || undefined;
+    // Extract account ID (bank or credit card statement)
+    const acctFrom = findFirst(root, 'BANKACCTFROM') || findFirst(root, 'CCACCTFROM');
+    const accountId = acctFrom ? childText(acctFrom, 'ACCTID') : undefined;
 
     // Get all transactions
-    const stmtTrnElements = xmlDoc.querySelectorAll('STMTTRN');
+    const stmtTrnNodes = findAll(root, 'STMTTRN');
 
-    if (stmtTrnElements.length === 0) {
+    if (stmtTrnNodes.length === 0) {
       errors.push({
         message: 'No transactions found in QFX file',
         severity: 'warning'
@@ -39,15 +43,17 @@ export async function parseQFX(content: string, filename?: string): Promise<{
       return { transactions, errors };
     }
 
-    // Process each transaction
-    for (const txnElement of Array.from(stmtTrnElements)) {
+    // Counts of identical date/amount/description tuples seen so far, used to
+    // keep IDs distinct when a statement has no FITID to key on.
+    const occurrences = new Map<string, number>();
+
+    for (const txnNode of stmtTrnNodes) {
       try {
-        const trnType = txnElement.querySelector('TRNTYPE')?.textContent || '';
-        const dtPosted = txnElement.querySelector('DTPOSTED')?.textContent || '';
-        const trnAmt = txnElement.querySelector('TRNAMT')?.textContent || '';
-        const fitId = txnElement.querySelector('FITID')?.textContent || '';
-        const name = txnElement.querySelector('NAME')?.textContent || 'Unknown';
-        const memo = txnElement.querySelector('MEMO')?.textContent || undefined;
+        const dtPosted = childText(txnNode, 'DTPOSTED') || '';
+        const trnAmt = childText(txnNode, 'TRNAMT') || '';
+        const fitId = childText(txnNode, 'FITID') || undefined;
+        const name = childText(txnNode, 'NAME') || 'Unknown';
+        const memo = childText(txnNode, 'MEMO') || undefined;
 
         // Parse date
         const date = parseOFXDate(dtPosted);
@@ -74,11 +80,23 @@ export async function parseQFX(content: string, filename?: string): Promise<{
         // Decode HTML entities in merchant name
         const description = decodeHTMLEntities(name);
 
-        // Generate consistent ID
-        const id = await generateTransactionId(date, amount, description, accountId);
+        const tupleKey = `${date}_${amount}_${description}`;
+        const occurrence = occurrences.get(tupleKey) ?? 0;
+        occurrences.set(tupleKey, occurrence + 1);
 
-        // Normalize transaction type: negative amounts are debits (expenses)
-        const normalizedType = amount < 0 ? 'DEBIT' : 'CREDIT';
+        // Generate consistent ID
+        const id = await generateTransactionId({
+          date,
+          amount,
+          description,
+          accountId,
+          fitId,
+          occurrence
+        });
+
+        // Normalize transaction type: negative amounts are debits (expenses).
+        // Zero counts as a debit: a $0.00 authorization is a charge, not a refund.
+        const normalizedType = amount <= 0 ? 'DEBIT' : 'CREDIT';
 
         transactions.push({
           id,
@@ -102,7 +120,7 @@ export async function parseQFX(content: string, filename?: string): Promise<{
       }
     }
 
-    if (transactions.length === 0 && stmtTrnElements.length > 0) {
+    if (transactions.length === 0 && stmtTrnNodes.length > 0) {
       errors.push({
         message: 'No valid transactions found in QFX file',
         severity: 'error'
@@ -111,7 +129,7 @@ export async function parseQFX(content: string, filename?: string): Promise<{
 
   } catch (error) {
     errors.push({
-      message: `Error parsing QFX file: ${error}`,
+      message: `Error parsing QFX file: ${error instanceof Error ? error.message : error}`,
       severity: 'error'
     });
   }
@@ -119,120 +137,137 @@ export async function parseQFX(content: string, filename?: string): Promise<{
   return { transactions, errors };
 }
 
-function extractXMLFromOFX(content: string): string {
-  // OFX files start with a header, followed by XML
-  // Find the start of the XML content (starts with <OFX>)
-  const xmlStartIndex = content.indexOf('<OFX>');
-  if (xmlStartIndex === -1) {
+/**
+ * Parse an OFX document into a node tree, starting at the <OFX> tag. Anything
+ * before it is the plain-text header and is ignored.
+ */
+function parseOFX(content: string): OfxNode {
+  const start = content.search(/<OFX>/i);
+  if (start === -1) {
     throw new Error('Invalid OFX file: <OFX> tag not found');
   }
 
-  let sgml = content.substring(xmlStartIndex);
+  const sgml = content.substring(start);
+  const root: OfxNode = { tag: 'ROOT', text: '', children: [] };
+  const stack: OfxNode[] = [root];
+  const current = () => stack[stack.length - 1];
 
-  // Convert SGML-style OFX to proper XML
-  const xml = convertOFXToXML(sgml);
-
-  return xml;
-}
-
-function convertOFXToXML(sgml: string): string {
-  // OFX uses SGML format where tags don't have closing tags
-  // We need to add closing tags based on the structure
-
-  // Strategy: Process character by character, tracking open tags
-  // When we encounter a new opening tag or closing tag, close any open leaf tags
-
-  const result: string[] = [];
-  const tagStack: string[] = [];
   let i = 0;
-
-  // Define container tags that contain other tags (not leaf nodes)
-  const containerTags = new Set([
-    'OFX', 'SIGNONMSGSRSV1', 'SONRS', 'STATUS', 'FI',
-    'BANKMSGSRSV1', 'STMTTRNRS', 'STMTRS', 'BANKACCTFROM', 'BANKTRANLIST',
-    'STMTTRN', 'LEDGERBAL', 'AVAILBAL',
-    'CREDITCARDMSGSRSV1', 'CCSTMTTRNRS', 'CCSTMTRS', 'CCACCTFROM'
-  ]);
-
   while (i < sgml.length) {
-    if (sgml[i] === '<') {
-      // Find the end of the tag
-      const tagEnd = sgml.indexOf('>', i);
-      if (tagEnd === -1) break;
+    const open = sgml.indexOf('<', i);
 
-      const tagContent = sgml.substring(i + 1, tagEnd);
+    // Text run up to the next tag belongs to the innermost open node.
+    if (open === -1) {
+      current().text += sgml.substring(i);
+      break;
+    }
+    if (open > i) {
+      current().text += sgml.substring(i, open);
+    }
 
-      if (tagContent.startsWith('/')) {
-        // Closing tag
-        const tagName = tagContent.substring(1);
+    const close = sgml.indexOf('>', open);
+    if (close === -1) {
+      // Trailing '<' with no matching '>': treat the remainder as text.
+      current().text += sgml.substring(open);
+      break;
+    }
 
-        // Close all open tags until we find this one
-        while (tagStack.length > 0) {
-          const openTag = tagStack.pop()!;
-          if (!containerTags.has(openTag)) {
-            result.push(`</${openTag}>`);
-          }
-          if (openTag === tagName) {
-            result.push(`</${tagName}>`);
-            break;
-          }
+    const raw = sgml.substring(open + 1, close).trim();
+    i = close + 1;
+
+    // Skip processing instructions, declarations and comments (<?xml ...?>).
+    if (raw.startsWith('?') || raw.startsWith('!')) {
+      continue;
+    }
+
+    if (raw.startsWith('/')) {
+      // Closing tag: unwind to the innermost matching open node. Leaf elements
+      // whose closing tag was omitted are popped along the way. A closing tag
+      // with no match open (stray or already closed) is ignored.
+      const tag = raw.substring(1).trim().toUpperCase();
+      for (let depth = stack.length - 1; depth > 0; depth--) {
+        if (stack[depth].tag === tag) {
+          stack.length = depth;
+          break;
         }
-      } else {
-        // Opening tag
-        const tagName = tagContent;
-
-        // If this is a new opening tag and we have leaf tags open, close them
-        if (tagStack.length > 0 && !containerTags.has(tagStack[tagStack.length - 1])) {
-          const leafTag = tagStack.pop()!;
-          result.push(`</${leafTag}>`);
-        }
-
-        result.push(`<${tagName}>`);
-        tagStack.push(tagName);
       }
+      continue;
+    }
 
-      i = tagEnd + 1;
-    } else {
-      // Regular content
-      result.push(sgml[i]);
-      i++;
+    // Opening tag. Attributes are not used by OFX transaction data; keep only
+    // the tag name.
+    const selfClosing = raw.endsWith('/');
+    const tag = raw.split(/[\s/]/)[0].toUpperCase();
+    if (!tag) {
+      continue;
+    }
+
+    // A node that already holds text and has no children is a leaf whose
+    // closing tag was omitted, so the tag now opening is its sibling, not its
+    // child. This replaces the old hardcoded list of container tag names.
+    if (stack.length > 1 && current().children.length === 0 && current().text.trim() !== '') {
+      stack.pop();
+    }
+
+    const node: OfxNode = { tag, text: '', children: [] };
+    current().children.push(node);
+    if (!selfClosing) {
+      stack.push(node);
     }
   }
 
-  // Close any remaining open tags
-  while (tagStack.length > 0) {
-    const tag = tagStack.pop()!;
-    result.push(`</${tag}>`);
-  }
-
-  return result.join('');
+  return root;
 }
 
-function parseOFXDate(dateStr: string): Date | null {
+/** Depth-first search for the first descendant with the given tag. */
+function findFirst(node: OfxNode, tag: string): OfxNode | undefined {
+  for (const child of node.children) {
+    if (child.tag === tag) return child;
+    const found = findFirst(child, tag);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/** All descendants with the given tag, in document order. */
+function findAll(node: OfxNode, tag: string): OfxNode[] {
+  const matches: OfxNode[] = [];
+  for (const child of node.children) {
+    if (child.tag === tag) {
+      matches.push(child);
+    } else {
+      matches.push(...findAll(child, tag));
+    }
+  }
+  return matches;
+}
+
+/** Trimmed text of the first direct child with the given tag. */
+function childText(node: OfxNode, tag: string): string | undefined {
+  const child = node.children.find(c => c.tag === tag);
+  const text = child?.text.trim();
+  return text ? text : undefined;
+}
+
+/**
+ * Parse an OFX timestamp into a "YYYY-MM-DD" calendar date.
+ *
+ * Handles YYYYMMDD, YYYYMMDDHHMMSS, YYYYMMDDHHMMSS[OFFSET:TZ] and
+ * YYYYMMDDHHMMSS.mmm. Only the date part is kept: a statement date is a
+ * calendar day, and building a Date here is what previously made QFX imports
+ * land a day early for anyone west of UTC.
+ */
+export function parseOFXDate(dateStr: string): string | null {
   if (!dateStr) return null;
 
-  try {
-    // Parse raw OFX format: YYYYMMDDHHMMSS or YYYYMMDDHHMMSS[OFFSET:GMT] or YYYYMMDDHHMMSS.mmm
-    let cleaned = dateStr.split('[')[0].split('.')[0];
+  const cleaned = dateStr.trim().split('[')[0].split('.')[0];
+  if (!/^\d{8}/.test(cleaned)) return null;
 
-    // Extract date parts
-    const year = parseInt(cleaned.substring(0, 4), 10);
-    const month = parseInt(cleaned.substring(4, 6), 10);
-    const day = parseInt(cleaned.substring(6, 8), 10);
+  const year = parseInt(cleaned.substring(0, 4), 10);
+  const month = parseInt(cleaned.substring(4, 6), 10);
+  const day = parseInt(cleaned.substring(6, 8), 10);
 
-    // Create date using ISO format string to ensure consistent parsing
-    // This avoids timezone shifting issues
-    const isoString = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}T00:00:00.000Z`;
-    const date = new Date(isoString);
-
-    if (isNaN(date.getTime())) {
-      return null;
-    }
-
-    return date;
-  } catch {
-    return null;
-  }
+  return toCalendarDate(year, month, day);
 }
 
 function decodeHTMLEntities(text: string): string {
@@ -241,8 +276,9 @@ function decodeHTMLEntities(text: string): string {
     '&lt;': '<',
     '&gt;': '>',
     '&quot;': '"',
+    '&apos;': "'",
     '&#39;': "'",
   };
 
-  return text.replace(/&[a-z0-9#]+;/gi, (match) => entities[match] || match);
+  return text.replace(/&[a-z0-9#]+;/gi, (match) => entities[match.toLowerCase()] || match);
 }

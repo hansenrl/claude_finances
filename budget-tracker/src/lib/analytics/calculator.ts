@@ -1,15 +1,8 @@
-import { format } from 'date-fns';
 import type { Transaction, MonthlySummary, RepeatedExpense, DerivedAnalytics } from '../../types';
+import { toMonthKey, dateToTimestamp } from '../utils';
 
 export class AnalyticsCalculator {
   constructor(private transactions: Transaction[]) {}
-
-  /**
-   * Ensure date is a Date object (handles strings from localStorage)
-   */
-  private ensureDate(date: Date | string): Date {
-    return date instanceof Date ? date : new Date(date);
-  }
 
   /**
    * Compute all analytics
@@ -104,18 +97,21 @@ export class AnalyticsCalculator {
     const totalCredits = Math.abs(this.sumAmounts(credits));
     const net = totalDebits - totalCredits;
 
-    // Calculate date range
-    let dateRange: { start: Date; end: Date } | null = null;
+    // Calculate date range. "YYYY-MM-DD" sorts lexicographically, so the range
+    // is a straight string comparison over the whole set.
+    let dateRange: { start: string; end: string } | null = null;
     if (nonExcluded.length > 0) {
-      const dates = nonExcluded.map(t => this.ensureDate(t.date).getTime());
-      dateRange = {
-        start: new Date(Math.min(...dates)),
-        end: new Date(Math.max(...dates))
-      };
+      let start = nonExcluded[0].date;
+      let end = nonExcluded[0].date;
+      for (const t of nonExcluded) {
+        if (t.date < start) start = t.date;
+        if (t.date > end) end = t.date;
+      }
+      dateRange = { start, end };
     }
 
     // Calculate number of unique months
-    const months = new Set(nonExcluded.map(t => format(this.ensureDate(t.date), 'yyyy-MM')));
+    const months = new Set(nonExcluded.map(t => toMonthKey(t.date)));
     const monthCount = months.size;
 
     return {
@@ -136,7 +132,7 @@ export class AnalyticsCalculator {
     const groups = new Map<string, Transaction[]>();
 
     this.transactions.forEach(txn => {
-      const key = format(this.ensureDate(txn.date), 'yyyy-MM');
+      const key = toMonthKey(txn.date);
       if (!groups.has(key)) {
         groups.set(key, []);
       }
@@ -185,7 +181,7 @@ export class AnalyticsCalculator {
     if (transactions.length < 2) return false;
 
     // Check if intervals are roughly monthly (25-35 days)
-    const dates = transactions.map(t => this.ensureDate(t.date).getTime()).sort((a, b) => a - b);
+    const dates = transactions.map(t => dateToTimestamp(t.date)).sort((a, b) => a - b);
     const intervals: number[] = [];
 
     for (let i = 1; i < dates.length; i++) {
