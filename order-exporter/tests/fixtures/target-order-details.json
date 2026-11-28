@@ -1,0 +1,15 @@
+{
+  "order_number": "912001234567890",
+  "placed_date": "2025-04-12T15:03:22.000-05:00",
+  "summary": { "grand_total": 52.18, "sub_total": 48.48, "total_tax": 3.70, "total_shipping": 0 },
+  "fulfillment_groups": [
+    { "status": { "display": "Delivered" },
+      "order_lines": [
+        { "original_quantity": 2, "unit_price": 1.24, "total_price": 2.48,
+          "item": { "tcin": "13398149", "description": "Good &#38; Gather Organic Bananas - 2lb",
+                    "product_classification": { "item_type_name": "Bananas" } } },
+        { "original_quantity": 1, "unit_price": "$46.00", "total_price": "$46.00",
+          "item": { "tcin": "81139432", "description": "Women&#39;s Short Sleeve T-Shirt - Universal Thread&#8482; White M" } }
+      ] }
+  ]
+}

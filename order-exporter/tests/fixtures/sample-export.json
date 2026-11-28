@@ -1,0 +1,174 @@
+{
+  "schema": "retail-orders/v1",
+  "exported_at": "2026-01-01T00:00:00.000Z",
+  "orders": [
+    {
+      "retailer": "target",
+      "order_id": "912001234567890",
+      "order_date": "2025-04-12",
+      "channel": "online",
+      "status": "Delivered",
+      "total": 52.18,
+      "subtotal": 48.48,
+      "tax": 3.7,
+      "shipping": 0,
+      "discounts": null,
+      "url": "https://www.target.com/orders/912001234567890",
+      "items": [
+        {
+          "title": "Good & Gather Organic Bananas - 2lb",
+          "quantity": 2,
+          "unit_price": 1.24,
+          "total_price": 2.48,
+          "seller": null,
+          "product_id": "13398149",
+          "url": "https://www.target.com/p/-/A-13398149",
+          "category_hint": "Bananas"
+        },
+        {
+          "title": "Women's Short Sleeve T-Shirt - Universal Thread™ White M",
+          "quantity": 1,
+          "unit_price": 46,
+          "total_price": 46,
+          "seller": null,
+          "product_id": "81139432",
+          "url": "https://www.target.com/p/-/A-81139432",
+          "category_hint": null
+        }
+      ],
+      "details_fetched": true
+    },
+    {
+      "retailer": "target",
+      "order_id": "4029-0012-0345-1201",
+      "order_date": "2025-04-02",
+      "channel": "in_store",
+      "status": null,
+      "total": 23.45,
+      "subtotal": null,
+      "tax": null,
+      "shipping": null,
+      "discounts": null,
+      "url": "https://www.target.com/orders/stores/4029-0012-0345-1201",
+      "items": [
+        {
+          "title": "Tide Pods Laundry Detergent 42ct",
+          "quantity": 1,
+          "unit_price": 13.99,
+          "total_price": null,
+          "seller": null,
+          "product_id": "11111111",
+          "url": "https://www.target.com/p/-/A-11111111",
+          "category_hint": null
+        },
+        {
+          "title": "up & up Paper Towels 6pk",
+          "quantity": 1,
+          "unit_price": 8.49,
+          "total_price": null,
+          "seller": null,
+          "product_id": "22222222",
+          "url": "https://www.target.com/p/-/A-22222222",
+          "category_hint": null
+        }
+      ],
+      "details_fetched": true
+    },
+    {
+      "retailer": "amazon",
+      "order_id": "112-1234567-7654321",
+      "order_date": "2025-03-03",
+      "channel": "online",
+      "status": "Delivered March 5",
+      "total": 41.27,
+      "subtotal": 38.97,
+      "tax": 2.3,
+      "shipping": 0,
+      "discounts": null,
+      "url": "https://www.amazon.com/gp/your-account/order-details?orderID=112-1234567-7654321&ref=ppx_yo2ov",
+      "items": [
+        {
+          "title": "Purina ONE Dry Dog Food, Lamb and Rice, 16.5 lb",
+          "quantity": 2,
+          "unit_price": 14.99,
+          "total_price": null,
+          "seller": "Amazon.com Services, Inc",
+          "product_id": "B07XJ8C8F5",
+          "url": "https://www.amazon.com/dp/B07XJ8C8F5",
+          "category_hint": null
+        },
+        {
+          "title": "Anker USB C Charger 20W",
+          "quantity": 1,
+          "unit_price": 8.99,
+          "total_price": null,
+          "seller": "AnkerDirect",
+          "product_id": "B08N5WRWNW",
+          "url": "https://www.amazon.com/dp/B08N5WRWNW",
+          "category_hint": null
+        }
+      ],
+      "details_fetched": true
+    },
+    {
+      "retailer": "amazon",
+      "order_id": "113-7777777-1111111",
+      "order_date": "2025-02-14",
+      "channel": "online",
+      "status": "Refunded",
+      "total": 19.99,
+      "subtotal": null,
+      "tax": null,
+      "shipping": null,
+      "discounts": null,
+      "url": "https://www.amazon.com/gp/your-account/order-details?orderID=113-7777777-1111111",
+      "items": [
+        {
+          "title": "Project Hail Mary: A Novel",
+          "quantity": 1,
+          "unit_price": null,
+          "total_price": null,
+          "seller": null,
+          "product_id": "0593135202",
+          "url": "https://www.amazon.com/dp/0593135202",
+          "category_hint": null
+        }
+      ],
+      "details_fetched": false
+    },
+    {
+      "retailer": "amazon",
+      "order_id": "114-2222222-3333333",
+      "order_date": "2024-01-09",
+      "subtotal": 41.5,
+      "shipping": 0,
+      "tax": 3.32,
+      "discounts": null,
+      "total": 44.82,
+      "refund_total": null,
+      "items": [
+        {
+          "title": "Bounty Paper Towels, 6 Double Rolls",
+          "quantity": 3,
+          "unit_price": 6.5,
+          "total_price": null,
+          "seller": "Amazon.com Services, Inc",
+          "product_id": null,
+          "url": null,
+          "category_hint": null
+        },
+        {
+          "title": "Hanes Men's Crew T-Shirts, Pack of 6, Large",
+          "quantity": 1,
+          "unit_price": 22,
+          "total_price": null,
+          "seller": "Hanes",
+          "product_id": null,
+          "url": null,
+          "category_hint": null
+        }
+      ],
+      "details_fetched": true
+    }
+  ]
+}

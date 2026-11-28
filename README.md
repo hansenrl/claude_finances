@@ -67,6 +67,7 @@ claude_finances/
 ├── requirements.md            # Detailed product requirements
 ├── technical_design.md        # Technical architecture and design decisions
 ├── example_data/              # Sample financial data files for testing
+├── order-exporter/            # Chrome extension + CLI: export & categorize Amazon/Target orders
 └── budget-tracker/            # Main application source code
     ├── src/                   # React/TypeScript source files
     ├── dist/                  # Production build output (generated)
@@ -74,6 +75,10 @@ claude_finances/
     ├── README.md              # Detailed app documentation
     └── TESTING.md             # Testing guide
 ```
+
+## Amazon & Target Order Export
+
+[`order-exporter/`](order-exporter/README.md) is a Chrome extension that downloads your Amazon and Target order history (item-level, with prices) to JSON/CSV, plus a CLI that categorizes purchases (keyword rules, optionally Claude) and summarizes spending. Its "Budget Tracker CSV" export imports directly into this app.
 
 ## Features Overview
 

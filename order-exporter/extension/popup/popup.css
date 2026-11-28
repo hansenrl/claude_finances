@@ -1,0 +1,64 @@
+:root {
+  --bg: #f7f7f8;
+  --card: #ffffff;
+  --text: #1d1d1f;
+  --muted: #6b6b72;
+  --border: #dedee3;
+  --accent: #2b5fd9;
+  --accent-text: #ffffff;
+  --danger: #b3261e;
+  --ok: #1e7b34;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #18181b;
+    --card: #232327;
+    --text: #ececf0;
+    --muted: #a0a0aa;
+    --border: #3a3a41;
+    --accent: #6d95ff;
+    --accent-text: #0b1020;
+    --danger: #ff8a80;
+    --ok: #7bd88f;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  width: 380px;
+  margin: 0;
+  padding: 12px;
+  font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+h1 { font-size: 16px; margin: 0 0 2px; }
+h2 { font-size: 13px; margin: 0 0 8px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+header { margin-bottom: 10px; }
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+summary { cursor: pointer; font-weight: 600; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+.check { display: flex; gap: 6px; align-items: center; margin: 6px 0; }
+input[type=number] { width: 70px; }
+input, select {
+  font: inherit; color: var(--text); background: var(--bg);
+  border: 1px solid var(--border); border-radius: 5px; padding: 3px 5px;
+}
+button {
+  font: inherit; cursor: pointer; padding: 6px 10px; border-radius: 6px;
+  border: 1px solid var(--border); background: var(--bg); color: var(--text);
+}
+button:hover { border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+button.danger { color: var(--danger); }
+.muted { color: var(--muted); margin: 0; }
+.status { margin: 6px 0 0; color: var(--muted); white-space: pre-wrap; }
+.status.done { color: var(--ok); }
+.status.error, .status.stopped { color: var(--danger); }

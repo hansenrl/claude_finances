@@ -1,0 +1,141 @@
+{
+  "version": 1,
+  "about": "Keyword rules shared by the extension and cli/ordercat.py. Categories are tried top to bottom; the first pattern that matches the item title (plus any retailer category hint in [brackets]) wins. Patterns are case-insensitive regular expressions that must work in both JavaScript and Python, so stick to basic syntax: \\b, (a|b), ?, lookahead (?!...).",
+  "default_category": "Other",
+  "categories": [
+    {
+      "name": "Pets",
+      "description": "Pet food, treats, litter, toys and supplies",
+      "patterns": [
+        "\\b(dog|dogs|puppy|cat|cats|kitten|pet|pets|feline|canine)\\b.{0,40}\\b(food|treats?|toys?|litter|leash|collar|harness|bed|bowl|chew|kibble|crate|shampoo|flea|tick)\\b",
+        "\\b(cat litter|kitty litter|pet food|dog food|cat food|puppy pads|pee pads|poop bags)\\b",
+        "\\b(purina|iams|blue buffalo|friskies|fancy feast|meow mix|pedigree|greenies|milk-bone|temptations|nylabone|kong|frontline|nexgard|seresto|tidy cats|fresh step|arm & hammer clump)\\b",
+        "\\[(pet|pets|pet supplies)[^\\]]*\\]"
+      ]
+    },
+    {
+      "name": "Baby & Kids",
+      "description": "Diapers, wipes, formula, baby gear and kids' essentials (not toys)",
+      "patterns": [
+        "\\b(diapers?|baby wipes|pull-?ups|huggies|pampers|luvs|infant formula|baby formula|similac|enfamil|pacifiers?|baby bottles?|sippy cups?|teethers?|onesies?|bibs?|stroller|car seat|crib|bassinet|baby monitor|breast pump|nursing|swaddle|toddler|newborn|infant)\\b",
+        "\\bbaby\\b(?!\\s*(shark|oil))",
+        "\\[(baby)[^\\]]*\\]"
+      ]
+    },
+    {
+      "name": "Digital & Subscriptions",
+      "description": "Digital purchases, apps, streaming rentals, memberships",
+      "patterns": [
+        "\\[channel:digital\\]",
+        "\\b(kindle edition|kindle unlimited|audible|prime membership|prime video|amazon music|subscription|membership|app store|digital code|digital download|e-?gift card|rental|ebook|e-book|mp3)\\b"
+      ]
+    },
+    {
+      "name": "Books & Media",
+      "description": "Books, movies, music, magazines",
+      "patterns": [
+        "\\b(paperback|hardcover|board book|novel|audiobook|audio cd|blu-?ray|dvd|4k uhd|vinyl|lp record|magazine|cookbook|workbook|coloring book|picture book|book \\d|a novel)\\b",
+        "\\[(books?|movies|music)[^\\]]*\\]"
+      ]
+    },
+    {
+      "name": "Toys & Games",
+      "description": "Toys, games, puzzles, video games",
+      "patterns": [
+        "\\b(toys?|lego|duplo|puzzles?|board games?|card games?|dolls?|action figures?|plush|stuffed animals?|nerf|playsets?|hot wheels|barbie|play-?doh|squishmallows?|fidget|building blocks|magna-?tiles|video games?|nintendo switch|playstation|ps5|xbox)\\b",
+        "\\[(toys?|games?|video games)[^\\]]*\\]"
+      ]
+    },
+    {
+      "name": "Electronics & Tech",
+      "description": "Devices, accessories, cables, batteries, computer and phone gear",
+      "patterns": [
+        "\\b(usb|usb-c|hdmi|lightning cable|charger|charging|adapter|headphones?|earbuds?|airpods|bluetooth|speakers?|soundbar|keyboard|mouse(?!\\s*traps?)|monitor|laptop|chromebook|macbook|tablet|ipad|iphone|android|phone case|screen protector|sd card|microsd|flash drive|ssd|hard drive|router|wi-?fi|mesh|ethernet|webcam|camera|tripod|tv|television|roku|fire tv|fire stick|chromecast|echo dot|alexa|smart plug|smart bulb|power bank|power strip|surge protector|batteries|battery|aa|aaa|printer|ink cartridge|toner|apple watch|fitbit|gaming headset|controller|gpu|graphics card|ram|motherboard)\\b",
+        "\\[(electronics|computers?|cell phones?|tv|audio)[^\\]]*\\]"
+      ]
+    },
+    {
+      "name": "Groceries & Food",
+      "description": "Food, drinks, snacks, coffee, alcohol, pantry staples",
+      "patterns": [
+        "^(?!.*\\b(maker|machine|grinder|mugs?|table|filters?|press|scoop|brewer|carafe)\\b).*\\b(coffee|espresso)\\b",
+        "\\b(k-?cups?|tea bags?|green tea|black tea|herbal tea|snacks?|chips|crisps|crackers?|cookies?|candy|chocolate|gummies|gum|cereal|oatmeal|granola|protein bars?|protein powder|nuts|almonds|cashews|peanuts|peanut butter|jelly|jam|honey|syrup|bread|bagels?|tortillas?|pasta|noodles|ramen|rice(?!\\s*cooker)|beans|flour|sugar|salt|pepper|spices?|seasoning|olive oil|vegetable oil|vinegar|sauce|salsa|ketchup|mustard|mayo|mayonnaise|dressing|soup|broth|canned|frozen|ice cream|pizza|milk|almond milk|oat milk|creamer|cheese|yogurt|butter|eggs?|bacon|sausage|chicken|beef|pork|turkey|salmon|tuna|shrimp|meat|deli|produce|fruit|apples?|bananas?|berries|strawberries|blueberries|grapes|oranges?|lemons?|limes?|avocados?|tomatoes|potatoes|onions|garlic|lettuce|spinach|salad|vegetables?|juice|soda|sparkling water|seltzer|bottled water|lacroix|energy drinks?|sports drinks?|gatorade|kombucha|wine|beer|seltzer|whiskey|vodka|tequila|bourbon|hummus|popcorn|pretzels|jerky|baking|cake mix|brownie|muffins?|donuts?|waffles?|pancake)\\b",
+        "\\b(good & gather|market pantry|favorite day|kirkland|365 by whole foods|whole foods|amazon fresh|happy belly|kind bar|clif bar|cheerios|doritos|lays|oreo|goldfish|starbucks|folgers|nespresso pods?)\\b",
+        "\\[(grocery|groceries|food|beverages?|snacks?|pantry|produce|dairy|meat|frozen|bakery|coffee|wine|beer|spirits|alcohol)[^\\]]*\\]"
+      ]
+    },
+    {
+      "name": "Household Supplies",
+      "description": "Cleaning, paper goods, laundry, trash bags, food storage consumables",
+      "patterns": [
+        "\\b(paper towels?|toilet paper|bath tissue|facial tissues?|kleenex|napkins|trash bags?|garbage bags?|bin liners|detergent|laundry|fabric softener|dryer sheets|bleach|cleaner|cleaning|disinfect\\w*|wipes|dish soap|dishwasher|sponges?|scrub|mop|swiffer|broom|lysol|clorox|tide|gain|downy|cascade|finish|dawn|windex|febreze|air freshener|ziploc|sandwich bags|storage bags|aluminum foil|plastic wrap|parchment paper|paper plates|plastic cups|plastic cutlery|bounty|charmin|cottonelle|scott|glad|hefty|up & up)\\b",
+        "\\[(household|cleaning|laundry|paper)[^\\]]*\\]"
+      ]
+    },
+    {
+      "name": "Health & Personal Care",
+      "description": "Toiletries, beauty, medicine, vitamins, first aid",
+      "patterns": [
+        "\\b(shampoo|conditioner|body wash|soap|toothpaste|toothbrush|floss|mouthwash|deodorant|antiperspirant|razors?|shaving|lotion|moisturizer|sunscreen|spf|face wash|cleanser|serum|skincare|skin care|makeup|mascara|lipstick|lip balm|chapstick|foundation|concealer|eyeliner|nail polish|perfume|cologne|fragrance|hair dryer|hair gel|hair spray|dry shampoo|vitamins?|multivitamin|supplements?|probiotic|melatonin|fish oil|collagen|medicine|ibuprofen|advil|tylenol|acetaminophen|aspirin|allergy|claritin|zyrtec|cold & flu|cough|antacid|bandages?|band-aid|first aid|thermometer|contact lens|contact solution|eye drops|tampons?|pads|menstrual|condoms?|pregnancy test|hand sanitizer|cotton swabs|q-tips|cotton balls|feminine|electric toothbrush|cerave|neutrogena|olay|dove|colgate|crest|oral-b|gillette|nivea)\\b",
+        "\\[(beauty|health|personal care|pharmacy|wellness|medicine)[^\\]]*\\]"
+      ]
+    },
+    {
+      "name": "Clothing, Shoes & Accessories",
+      "description": "Apparel, shoes, bags, jewelry and accessories",
+      "patterns": [
+        "\\b(shirts?|t-?shirts?|tees?|tank tops?|blouses?|polo|button-down|pants|jeans|chinos|trousers|shorts|joggers|sweatpants|leggings|dress|dresses|skirts?|sweaters?|cardigans?|hoodies?|sweatshirts?|jackets?|coats?|parka|vest|blazer|suit|socks|underwear|boxers|briefs|bras?|lingerie|pajamas?|pjs|robe|swimsuit|swim trunks|bikini|shoes|sneakers|running shoes|boots|sandals|slippers|flip flops|loafers|heels|cleats|hats?|caps?|beanies?|gloves|mittens|scarf|scarves|belts?|wallets?|purses?|handbags?|tote bag|jewelry|necklaces?|earrings|bracelets?|rings?|watch band|sunglasses|tie|ties|uniform)\\b",
+        "\\b(men's|mens|women's|womens|boys'|girls'|unisex)\\b.{0,60}\\b(size|small|medium|large|xl|xxl|fit|sleeve)\\b",
+        "\\[(apparel|clothing|shoes|accessories|jewelry|intimates|swim)[^\\]]*\\]"
+      ]
+    },
+    {
+      "name": "Home & Kitchen",
+      "description": "Kitchenware, appliances, furniture, bedding, decor, storage",
+      "patterns": [
+        "\\b(coffee maker|coffee grinder|espresso machine|french press|kettle|blender|toaster|air fryer|instant pot|pressure cooker|slow cooker|rice cooker|microwave|mixer|food processor|cookware|frying pan|skillet|saucepan|pots?|pans?|bakeware|baking sheet|knife|knives|cutting board|utensils?|spatula|whisk|ladle|tongs|measuring cups?|mugs?|cups?|glasses|tumblers?|water bottle|plates|bowls|dinnerware|flatware|silverware|food storage containers?|tupperware|pyrex|dish rack|kitchen|towels?|bath mat|shower curtain|sheets?|pillows?|pillowcases?|blankets?|throw|comforter|duvet|quilt|mattress|mattress pad|curtains?|blinds|rugs?|doormat|lamps?|furniture|chair|sofa|couch|table|desk|bookshelf|shelf|shelves|dresser|nightstand|organizer|storage bins?|baskets?|hangers?|closet|picture frames?|wall art|decor|candles?|vase|artificial plant|mirror|clock|humidifier|dehumidifier|air purifier|fan|heater|vacuum|roomba)\\b",
+        "\\[(home|kitchen|dining|bedding|bath|furniture|decor|storage)[^\\]]*\\]"
+      ]
+    },
+    {
+      "name": "Tools, Garden & Home Improvement",
+      "description": "Tools, hardware, lighting, garden and yard",
+      "patterns": [
+        "\\b(drill|driver|screwdriver|wrench|hammer|pliers|tool set|tools?|tape measure|level|saw|sander|screws|nails|bolts|anchors|hardware|light bulbs?|led bulbs?|extension cord|outlet|switch|paint|primer|caulk|wd-40|duct tape|glue|epoxy|ladder|hose|sprinkler|garden|gardening|plants?|seeds|soil|potting mix|mulch|fertilizer|weed|lawn|mower|trimmer|leaf blower|grill|smoke detector|carbon monoxide|door lock|deadbolt|air filter|furnace filter|water filter|pest|mouse trap|insect)\\b",
+        "\\[(tools|hardware|garden|patio|home improvement|lighting)[^\\]]*\\]"
+      ]
+    },
+    {
+      "name": "Office & School",
+      "description": "Stationery, school and office supplies",
+      "patterns": [
+        "\\b(pens?|pencils?|markers?|highlighters?|crayons|colored pencils|notebooks?|notepads?|journal|planner|calendar|sticky notes|post-it|printer paper|copy paper|cardstock|envelopes?|stamps|stapler|staples|paper clips|binders?|folders?|labels|label maker|scissors|tape dispenser|glue sticks?|erasers?|whiteboard|dry erase|desk organizer|backpack|lunch box|calculator|shipping boxes|packing tape|bubble mailers?)\\b",
+        "\\[(office|school|stationery)[^\\]]*\\]"
+      ]
+    },
+    {
+      "name": "Sports & Outdoors",
+      "description": "Fitness, sports gear, camping, bikes",
+      "patterns": [
+        "\\b(yoga|fitness|exercise|workout|dumbbells?|kettlebells?|weights|resistance bands?|treadmill|bike|bicycle|cycling|helmet|camping|tent|sleeping bag|hiking|backpacking|fishing|hunting|kayak|paddle|golf|tennis|pickleball|basketball|football|soccer|baseball|softball|volleyball|hockey|skateboard|scooter|ski|snowboard|swim goggles|cooler|hydration|trekking)\\b",
+        "\\[(sports|outdoors|fitness|exercise|camping)[^\\]]*\\]"
+      ]
+    },
+    {
+      "name": "Automotive",
+      "description": "Car parts, accessories and fluids",
+      "patterns": [
+        "\\b(car|auto|automotive|vehicle|truck|tire|tyres?|motor oil|engine oil|wiper blades?|windshield|dash cam|jump starter|car charger|car seat cover|floor mats|antifreeze|coolant|headlight)\\b",
+        "\\[(automotive|auto)[^\\]]*\\]"
+      ]
+    },
+    {
+      "name": "Gifts, Party & Seasonal",
+      "description": "Gift cards, wrapping, party supplies, holiday decor, costumes",
+      "patterns": [
+        "\\b(gift cards?|gift wrap|wrapping paper|gift bags?|greeting cards?|birthday|party|balloons?|streamers|confetti|christmas|xmas|holiday|ornaments?|stocking|advent|halloween|costume|easter|valentine|thanksgiving|hanukkah|fourth of july|wedding|baby shower)\\b",
+        "\\[(seasonal|party|gift|holiday)[^\\]]*\\]"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "order-exporter",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Chrome extension + CLI to export and categorize Amazon/Target order history",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "test:cli": "python3 -m unittest discover -s cli -p 'test_*.py'"
+  },
+  "devDependencies": {
+    "jsdom": "^27.0.1"
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "Order History Exporter (Amazon + Target)",
+  "version": "0.1.0",
+  "description": "Download your Amazon and Target order history to JSON/CSV. Everything stays on your computer.",
+  "minimum_chrome_version": "111",
+  "permissions": ["storage", "unlimitedStorage", "downloads"],
+  "host_permissions": [
+    "https://www.amazon.com/*",
+    "https://www.target.com/*",
+    "https://api.target.com/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_popup": "popup/popup.html", "default_title": "Export orders" },
+  "icons": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
+  "content_scripts": [
+    {
+      "matches": ["https://www.amazon.com/*"],
+      "js": ["lib/core.js", "lib/amazon-parse.js", "content/amazon.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://www.target.com/*"],
+      "js": ["content/target-hook.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://www.target.com/*"],
+      "js": ["lib/core.js", "lib/target-normalize.js", "content/target.js"],
+      "run_at": "document_start"
+    }
+  ]
+}

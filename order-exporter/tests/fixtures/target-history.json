@@ -1,0 +1,29 @@
+{
+  "metadata": { "total_pages": 2, "total_orders": 13 },
+  "orders": [
+    {
+      "order_number": "912001234567890",
+      "placed_date": "2025-04-12T15:03:22.000-05:00",
+      "order_purpose": "ONLINE",
+      "summary": { "grand_total": "52.18", "status": "Delivered" },
+      "order_lines": [
+        { "order_line_id": "1", "original_quantity": 2,
+          "item": { "tcin": "13398149", "description": "Good &#38; Gather Organic Bananas - 2lb",
+                    "product_classification": { "item_type_name": "Bananas" } } },
+        { "order_line_id": "2", "original_quantity": 1,
+          "item": { "tcin": "81139432", "description": "Women&#39;s Short Sleeve T-Shirt - Universal Thread&#8482; White M" } }
+      ]
+    },
+    {
+      "receipt_id": "4029-0012-0345-1201",
+      "transaction_date": "2025-04-02",
+      "order_purpose": "IN_STORE",
+      "store_name": "Anytown",
+      "total": { "amount": 23.45 },
+      "lines": [
+        { "item": { "tcin": "11111111", "description": "Tide Pods Laundry Detergent 42ct" }, "quantity": 1, "unit_price": 13.99 },
+        { "item": { "tcin": "22222222", "description": "up &#38; up Paper Towels 6pk" }, "quantity": 1, "unit_price": 8.49 }
+      ]
+    }
+  ]
+}

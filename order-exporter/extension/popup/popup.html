@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Order Exporter</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <h1>Order Exporter</h1>
+    <p id="stats" class="muted">Loading…</p>
+  </header>
+
+  <section class="card">
+    <h2>Amazon</h2>
+    <div class="row">
+      <label>Years <input id="az-from" type="number" min="1995" max="2100"> to <input id="az-to" type="number" min="1995" max="2100"></label>
+    </div>
+    <label class="check"><input id="az-details" type="checkbox" checked> Fetch item prices (opens each order; ~1 s per order)</label>
+    <div class="row">
+      <button id="az-start" class="primary">Fetch Amazon orders</button>
+      <button id="az-cancel" hidden>Cancel</button>
+    </div>
+    <p id="az-status" class="status"></p>
+  </section>
+
+  <section class="card">
+    <h2>Target</h2>
+    <label class="check"><input id="tg-details" type="checkbox" checked> Fetch item details for each order</label>
+    <div class="row">
+      <button id="tg-start" class="primary">Fetch Target orders</button>
+      <button id="tg-cancel" hidden>Cancel</button>
+    </div>
+    <p id="tg-status" class="status"></p>
+  </section>
+
+  <section class="card">
+    <h2>Export</h2>
+    <div class="row">
+      <label>Retailer
+        <select id="ex-retailer">
+          <option value="all">All</option>
+          <option value="amazon">Amazon</option>
+          <option value="target">Target</option>
+        </select>
+      </label>
+    </div>
+    <div class="row">
+      <label>From <input id="ex-from" type="date"></label>
+      <label>To <input id="ex-to" type="date"></label>
+    </div>
+    <label class="check"><input id="ex-categorize" type="checkbox" checked> Add a category column (keyword rules)</label>
+    <div class="grid">
+      <button data-export="json">JSON (full)</button>
+      <button data-export="items">Items CSV</button>
+      <button data-export="orders">Orders CSV</button>
+      <button data-export="budget">Budget Tracker CSV</button>
+    </div>
+  </section>
+
+  <details class="card">
+    <summary>Troubleshooting</summary>
+    <p class="muted">If an export comes out empty or wrong, the debug snapshot holds the raw pages/responses the extension saw, so the parser can be fixed. It contains your order data; keep it private.</p>
+    <div class="row">
+      <button id="debug">Download debug snapshot</button>
+      <button id="clear" class="danger">Delete stored orders</button>
+    </div>
+  </details>
+
+  <script src="../lib/core.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
