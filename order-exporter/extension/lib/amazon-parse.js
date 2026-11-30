@@ -188,9 +188,17 @@
         details_fetched: false,
       });
     }
-    const next = doc.querySelector('.a-pagination .a-last:not(.a-disabled) a, a[aria-label*="Next" i]');
+    const next = doc.querySelector('.a-pagination .a-last:not(.a-disabled) a[href], a[aria-label*="Next" i][href]');
+    const nextHref = next && next.getAttribute('href');
     const hasPagination = Boolean(doc.querySelector('.a-pagination'));
-    return { orders, hasNext: Boolean(next) || (!hasPagination && orders.length >= 10) };
+    // "70 orders placed in 2026": lets the caller check it got them all.
+    const count = (doc.body.textContent.match(/(\d[\d,]*)\s+orders?\s+placed\s+in/i) || [])[1];
+    return {
+      orders,
+      hasNext: Boolean(next) || (!hasPagination && orders.length >= 10),
+      nextUrl: nextHref && nextHref !== '#' ? absUrl(nextHref, base) : null,
+      totalCount: count ? parseInt(count.replace(/,/g, ''), 10) : null,
+    };
   };
 
   function summaryValue(lines, labelRe) {

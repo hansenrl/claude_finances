@@ -54,6 +54,9 @@ test('Amazon order list: cards, dates, totals, items, pagination', () => {
   assert.equal(b.total, 19.99);
   assert.equal(b.items[0].title, 'Project Hail Mary: A Novel');
   assert.equal(hasNext, true);
+  const parsed = OX.amazon.parseOrderList(doc('amazon-order-list.html'), BASE);
+  assert.equal(parsed.nextUrl, 'https://www.amazon.com/your-orders/orders?timeFilter=year-2025&page=1&ref_=ppx_yo2ov_dt_b_pagination_1_2', 'follows Amazon\'s own Next link');
+  assert.equal(parsed.totalCount, 4, 'reads "N orders placed in"');
 });
 
 test('Amazon order list: falls back when card classes are unknown', () => {

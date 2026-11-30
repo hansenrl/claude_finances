@@ -30,18 +30,20 @@
     return { doc, html, url: res.url };
   }
 
-  function listUrls(year, startIndex) {
+  // Amazon has used both ?startIndex=N (10 per page) and ?page=N for paging.
+  // The page's own "Next" link is followed when present; these are fallbacks.
+  function listUrls(year, page) {
     return [
-      `${ORIGIN}/your-orders/orders?timeFilter=year-${year}&startIndex=${startIndex}`,
-      `${ORIGIN}/gp/your-account/order-history?orderFilter=year-${year}&startIndex=${startIndex}`,
+      `${ORIGIN}/your-orders/orders?timeFilter=year-${year}&page=${page}&startIndex=${page * 10}`,
+      `${ORIGIN}/gp/your-account/order-history?orderFilter=year-${year}&startIndex=${page * 10}`,
     ];
   }
 
-  async function fetchListPage(year, startIndex) {
+  async function fetchListPage(year, page, nextUrl) {
     let last = null;
-    for (const url of listUrls(year, startIndex)) {
-      const page = await fetchDoc(url);
-      last = { ...page, parsed: AZ.parseOrderList(page.doc, page.url) };
+    for (const url of nextUrl ? [nextUrl, ...listUrls(year, page)] : listUrls(year, page)) {
+      const res = await fetchDoc(url);
+      last = { ...res, parsed: AZ.parseOrderList(res.doc, res.url) };
       if (last.parsed.orders.length) return last;
     }
     return last;
@@ -52,19 +54,26 @@
     cancelled = false;
     const delay = Math.max(300, delayMs || 1000);
     const known = new Set((await send({ type: 'knownComplete', retailer: 'amazon' })) || []);
-    let seen = 0, detailed = 0, savedDebug = false, savedUnpriced = false, savedInvoice = false;
+    let seen = 0, detailed = 0, savedDebug = false, savedUnpriced = false, savedInvoice = false, savedDebug2 = false;
+    const shortfalls = [];
     try {
       for (let year = toYear; year >= fromYear; year--) {
-        for (let start = 0, page = 1; page <= 100; start += 10, page++) {
+        const yearIds = new Set();
+        let expected = null;
+        let nextUrl = null;
+        for (let page = 0; page < 100; page++) {
           if (cancelled) throw new StopError('Cancelled.');
-          status('running', `${year}: reading order list page ${page}…`, { seen, detailed });
-          const list = await fetchListPage(year, start);
-          if (!savedDebug) {
-            send({ type: 'debug', key: 'amazon_list_page', value: list.html.slice(0, DEBUG_MAX) });
-            savedDebug = true;
+          status('running', `${year}: reading order list page ${page + 1}${expected ? ` (Amazon lists ${expected} orders)` : ''}…`, { seen, detailed });
+          const list = await fetchListPage(year, page, nextUrl);
+          if (!savedDebug || (page === 1 && !savedDebug2)) {
+            send({ type: 'debug', key: page === 1 ? 'amazon_list_page_2' : 'amazon_list_page', value: list.html.slice(0, DEBUG_MAX) });
+            if (page === 1) savedDebug2 = true; else savedDebug = true;
           }
-          const orders = list.parsed.orders;
+          expected = expected || list.parsed.totalCount;
+          // Stop when a page brings nothing new (end of list, or paging ignored).
+          const orders = list.parsed.orders.filter((o) => !yearIds.has(o.order_id));
           if (!orders.length) break;
+          orders.forEach((o) => yearIds.add(o.order_id));
           seen += orders.length;
           await send({ type: 'saveOrders', orders });
 
@@ -104,10 +113,14 @@
             }
           }
           if (!list.parsed.hasNext) break;
+          nextUrl = list.parsed.nextUrl;
           await OX.sleep(delay);
         }
+        if (expected && yearIds.size < expected) shortfalls.push(`${year}: ${yearIds.size} of ${expected}`);
       }
-      status('done', `Done: ${seen} Amazon orders read${fetchDetails ? `, ${detailed} with item prices fetched` : ''}.`, { seen, detailed });
+      let msg = `Done: ${seen} Amazon orders read${fetchDetails ? `, ${detailed} with item prices fetched` : ''}.`;
+      if (shortfalls.length) msg += ` Fewer orders than Amazon lists (${shortfalls.join('; ')}); please send a debug snapshot.`;
+      status(shortfalls.length ? 'error' : 'done', msg, { seen, detailed });
     } catch (e) {
       status(e instanceof StopError ? 'stopped' : 'error', `${e.message} (${seen} orders read so far were saved.)`, { seen, detailed });
     } finally {
