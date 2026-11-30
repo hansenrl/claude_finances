@@ -138,6 +138,78 @@
     },
     {
       "retailer": "amazon",
+      "order_id": "112-5555555-6666666",
+      "order_date": "2025-01-20",
+      "channel": "online",
+      "status": "Delivered January 22",
+      "total": 30.22,
+      "subtotal": null,
+      "tax": null,
+      "shipping": null,
+      "discounts": null,
+      "url": "https://www.amazon.com/your-orders/order-details?orderID=112-5555555-6666666",
+      "items": [
+        {
+          "title": "Ricola Sugar Free Honey Lemon Throat Drops, 45 Count",
+          "quantity": 1,
+          "unit_price": null,
+          "total_price": null,
+          "seller": null,
+          "product_id": "B086CGZQT9",
+          "url": "https://www.amazon.com/dp/B086CGZQT9",
+          "category_hint": null
+        },
+        {
+          "title": "Burt's Bees Lip Balm, 2 Tubes",
+          "quantity": 1,
+          "unit_price": null,
+          "total_price": null,
+          "seller": null,
+          "product_id": "B00076TOUO",
+          "url": "https://www.amazon.com/dp/B00076TOUO",
+          "category_hint": null
+        }
+      ],
+      "details_fetched": false
+    },
+    {
+      "retailer": "amazon",
+      "order_id": "113-8888888-9999999",
+      "order_date": "2025-01-12",
+      "channel": "in_store",
+      "status": "Purchased at Whole Foods Market",
+      "total": 15.62,
+      "subtotal": null,
+      "tax": null,
+      "shipping": null,
+      "discounts": null,
+      "url": "https://www.amazon.com/fopo/order-details?orderID=113-8888888-9999999",
+      "items": [
+        {
+          "title": "Mandarin Clementine, 3 Lb Bag",
+          "quantity": 1,
+          "unit_price": null,
+          "total_price": null,
+          "seller": null,
+          "product_id": "B01M2VFYCN",
+          "url": "https://www.amazon.com/dp/B01M2VFYCN",
+          "category_hint": "Grocery (Whole Foods Market)"
+        },
+        {
+          "title": "PREPARED FOODS Hot Bar",
+          "quantity": 1,
+          "unit_price": null,
+          "total_price": null,
+          "seller": null,
+          "product_id": "B07FZ3VTKC",
+          "url": "https://www.amazon.com/dp/B07FZ3VTKC",
+          "category_hint": "Grocery (Whole Foods Market)"
+        }
+      ],
+      "details_fetched": false
+    },
+    {
+      "retailer": "amazon",
       "order_id": "114-2222222-3333333",
       "order_date": "2024-01-09",
       "subtotal": 41.5,

@@ -18,7 +18,7 @@
   const CARD_SELECTORS = '.order-card, .js-order-card, .order, [class*="order-card"], [data-component="orderCard"]';
   const NOISE_SELECTORS = '[class*="carousel"], [id*="carousel"], [class*="recommend"], [id*="rhf"], [class*="sims"], [id*="sims"], [class*="buy-it-again"], [id*="buy-it-again"], [class*="a-popover"]';
   const NOT_TITLES = /^(buy it again|view your item|view item|write a (product )?review|track package|return( or replace)? items?|get product support|leave seller feedback|ask product question|share gift receipt|archive order|view order details|view invoice|invoice|order details|problem with order|see all|add to cart|view|details)$/i;
-  const STATUS_RE = /^(Delivered|Arriving|Arrived|Shipped|Out for delivery|Refunded|Refund|Return|Replacement|Cancell?ed|Payment|Not yet shipped|Preparing|Delayed|Order received|Undeliverable|Package was|Your package)/i;
+  const STATUS_RE = /^(Delivered|Arriving|Arrived|Shipped|Out for delivery|Refunded|Refund|Return|Replacement|Cancell?ed|Payment|Not yet shipped|Preparing|Delayed|Order received|Undeliverable|Package was|Your package|Purchased at|Picked up|Ready for pickup)/i;
 
   const ids = (text) => [...new Set(text.match(AZ.ORDER_ID_RE) || [])];
   const textOf = (el) => el.textContent || '';
@@ -27,8 +27,17 @@
     try { return new URL(href, base).href; } catch (e) { return null; }
   }
 
+  const ORDER_SCOPES = '.order-card, .js-order-card, [data-component="purchasedItems"], [data-component="shipments"], [data-component="orderCard"]';
+
+  /**
+   * True for links in recommendation widgets. A carousel *inside* an order
+   * is how Amazon lays out multi-item orders, so that one is not noise.
+   */
   function inNoise(el) {
-    return Boolean(el.closest && el.closest(NOISE_SELECTORS));
+    const noise = el.closest && el.closest(NOISE_SELECTORS);
+    if (!noise) return false;
+    const order = el.closest(ORDER_SCOPES);
+    return !(order && order !== noise && order.contains(noise));
   }
 
   /** Product links in `scope`, grouped by ASIN: [{asin, title, url, anchors}] */
@@ -54,7 +63,7 @@
   };
 
   function quantityIn(row, lines) {
-    for (const el of row.querySelectorAll('[class*="qty" i], [class*="quantity" i]')) {
+    for (const el of row.querySelectorAll('[data-component="quantity"], [class*="qty" i], [class*="quantity" i]')) {
       const m = OX.cleanText(textOf(el)).match(/^(?:qty:?\s*|quantity:?\s*)?(\d{1,3})$/i);
       if (m) return +m[1];
     }
@@ -159,12 +168,18 @@
       const total = OX.valueAfter(lines, /(?:^|\s)total\b(?!\s*before)/i, OX.MONEY_RE, 2);
       const status = lines.find((l) => STATUS_RE.test(l)) || null;
       const detailsA = el.querySelector('a[href*="order-details"], a[href*="orderID="], a[href*="orderId="]');
-      const items = AZ.parseItems(el, base).map((i) => ({ ...i, unit_price: null }));
+      // Whole Foods / Amazon Fresh store purchases show up as orders too.
+      const store = lines.map((l) => l.match(/^Purchased at (.+)$/i)).find(Boolean);
+      const items = AZ.parseItems(el, base).map((i) => ({
+        ...i,
+        unit_price: null,
+        category_hint: store && /whole foods|fresh/i.test(store[1]) ? `Grocery (${store[1]})` : i.category_hint,
+      }));
       orders.push({
         retailer: 'amazon',
         order_id: id,
         order_date: OX.parseDate(date),
-        channel: id.startsWith('D') ? 'digital' : 'online',
+        channel: id.startsWith('D') ? 'digital' : store ? 'in_store' : 'online',
         status: status ? status.slice(0, 120) : null,
         total: total ? OX.parseMoney(total) : null,
         subtotal: null, tax: null, shipping: null, discounts: null,

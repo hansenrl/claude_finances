@@ -39,7 +39,7 @@ test('parseDate handles text, ISO and US formats', () => {
 
 test('Amazon order list: cards, dates, totals, items, pagination', () => {
   const { orders, hasNext } = OX.amazon.parseOrderList(doc('amazon-order-list.html'), BASE);
-  assert.equal(orders.length, 2);
+  assert.equal(orders.length, 4);
   const [a, b] = orders;
   assert.equal(a.order_id, '112-1234567-7654321');
   assert.equal(a.order_date, '2025-03-03');
@@ -59,8 +59,20 @@ test('Amazon order list: cards, dates, totals, items, pagination', () => {
 test('Amazon order list: falls back when card classes are unknown', () => {
   const html = fixture('amazon-order-list.html').replace(/order-card|js-order-card/g, 'xyz-box');
   const { orders } = OX.amazon.parseOrderList(new JSDOM(html).window.document, BASE);
-  assert.deepEqual(orders.map((o) => o.order_id), ['112-1234567-7654321', '113-7777777-1111111']);
+  assert.deepEqual(orders.map((o) => o.order_id), ['112-1234567-7654321', '113-7777777-1111111', '112-5555555-6666666', '113-8888888-9999999']);
   assert.equal(orders[0].total, 41.27);
+});
+
+test('Amazon order list: multi-item carousels and Whole Foods purchases', () => {
+  const { orders } = OX.amazon.parseOrderList(doc('amazon-order-list.html'), BASE);
+  const multi = orders.find((o) => o.order_id === '112-5555555-6666666');
+  assert.deepEqual(multi.items.map((i) => i.product_id), ['B086CGZQT9', 'B00076TOUO'], 'carousel inside an order is not a recommendation strip');
+  const wf = orders.find((o) => o.order_id === '113-8888888-9999999');
+  assert.equal(wf.channel, 'in_store');
+  assert.equal(wf.status, 'Purchased at Whole Foods Market');
+  assert.deepEqual(wf.items.map((i) => i.title), ['Mandarin Clementine, 3 Lb Bag', 'PREPARED FOODS Hot Bar']);
+  assert.ok(wf.items.every((i) => OX.categorize(i, rules, wf) === 'Groceries & Food'));
+  assert.equal(OX.categorize(multi.items[0], rules, multi), 'Health & Personal Care', 'throat drops are not food');
 });
 
 test('Amazon order details: item prices, quantities, sellers and summary', () => {
